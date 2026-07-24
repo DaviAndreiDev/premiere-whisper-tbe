@@ -1034,38 +1034,54 @@ if (txViewContainer) {
   });
 }
 
-document.getElementById('ctx-ripple-delete').addEventListener('click', function (e) {
+document.getElementById('ctx-ripple-delete').addEventListener('mousedown', function (e) {
+  e.preventDefault();
   e.stopPropagation();
   hideContextMenu();
+  if (activeCtxWordId && (!State.selectedIds || !State.selectedIds.length)) {
+    State.selectedIds = [activeCtxWordId];
+  }
   doRippleDeleteSelection();
 });
 
-document.getElementById('ctx-lift').addEventListener('click', function (e) {
+document.getElementById('ctx-lift').addEventListener('mousedown', function (e) {
+  e.preventDefault();
   e.stopPropagation();
   hideContextMenu();
+  if (activeCtxWordId && (!State.selectedIds || !State.selectedIds.length)) {
+    State.selectedIds = [activeCtxWordId];
+  }
   doLiftSelection();
 });
 
-document.getElementById('ctx-edit-word').addEventListener('click', function (e) {
+document.getElementById('ctx-edit-word').addEventListener('mousedown', function (e) {
+  e.preventDefault();
   e.stopPropagation();
   hideContextMenu();
-  if (activeCtxWordId && State.doc) {
+  var wordIdToEdit = activeCtxWordId;
+  if (wordIdToEdit && State.doc) {
     var words = TranscriptCore.activeWords(State.doc);
-    var targetW = words.find(function (w) { return w.id === activeCtxWordId; });
+    var targetW = words.find(function (w) { return w.id === wordIdToEdit; });
     var curText = targetW ? targetW.word : '';
-    var newText = window.prompt('Editar texto da palavra:', curText);
-    if (newText !== null && newText.trim()) {
-      if (State.undoRedoManager) State.undoRedoManager.pushState(State.doc);
-      TranscriptCore.setTextOverride(State.doc, activeCtxWordId, newText.trim());
-      refreshTranscriptView();
-      saveDocToProject().catch(function () {});
-    }
+    setTimeout(function () {
+      var newText = window.prompt('Editar texto da palavra:', curText);
+      if (newText !== null && newText.trim()) {
+        if (State.undoRedoManager) State.undoRedoManager.pushState(State.doc);
+        TranscriptCore.setTextOverride(State.doc, wordIdToEdit, newText.trim());
+        refreshTranscriptView();
+        saveDocToProject().catch(function () {});
+      }
+    }, 50);
   }
 });
 
-document.getElementById('ctx-set-in-out').addEventListener('click', function (e) {
+document.getElementById('ctx-set-in-out').addEventListener('mousedown', function (e) {
+  e.preventDefault();
   e.stopPropagation();
   hideContextMenu();
+  if (activeCtxWordId && (!State.selectedIds || !State.selectedIds.length)) {
+    State.selectedIds = [activeCtxWordId];
+  }
   if (State.selectedIds && State.selectedIds.length) {
     var ranges = resolveSelectedRanges();
     if (ranges && ranges.length) {
@@ -1084,7 +1100,8 @@ document.getElementById('ctx-set-in-out').addEventListener('click', function (e)
   }
 });
 
-document.getElementById('ctx-toggle-filler').addEventListener('click', function (e) {
+document.getElementById('ctx-toggle-filler').addEventListener('mousedown', function (e) {
+  e.preventDefault();
   e.stopPropagation();
   hideContextMenu();
   if (activeCtxWordId && State.doc) {

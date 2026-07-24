@@ -716,7 +716,8 @@ document.querySelectorAll('.tab').forEach(function (tab) {
 TranscriptUI.init(document.getElementById('transcript-view'), {
   onWordClick: function (w) {
     var start = (w && w.start != null) ? w.start : 0;
-    var end = (w && w.end != null) ? w.end : (start + 0.1);
+    var padSec = getWordPaddingMs() / 1000.0;
+    var end = (w && w.end != null) ? (w.end + padSec) : (start + 0.1);
     evalExt(buildEvalCall('setInOutPointsExt', [String(start), String(end)]), 5000).catch(function () {});
   },
   onSelectionChange: function (ids) {
@@ -726,9 +727,11 @@ TranscriptUI.init(document.getElementById('transcript-view'), {
       if (ranges && ranges.length) {
         var minStart = Infinity;
         var maxEnd = -Infinity;
+        var padSec = getWordPaddingMs() / 1000.0;
         ranges.forEach(function (r) {
           if (r.start < minStart) minStart = r.start;
-          if (r.end > maxEnd) maxEnd = r.end;
+          var rEnd = r.kind === 'words' ? (r.end + padSec) : r.end;
+          if (rEnd > maxEnd) maxEnd = rEnd;
         });
         if (minStart !== Infinity && maxEnd !== -Infinity && maxEnd > minStart) {
           evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000).catch(function () {});
@@ -796,14 +799,13 @@ function resolveSelectedRanges() {
 
   if (wordIds.length && State.doc) {
     var words = TranscriptCore.activeWords(State.doc);
-    // range já vem com clamp de vizinha; padding de palavra costuma ser 0
     var wr = TranscriptCore.selectionRange(words, wordIds, getWordPaddingMs());
     if (wr) {
       ranges.push({
         start: wr.start,
         end: wr.end,
         label: wordIds.length === 1 ? '1 palavra' : (wordIds.length + ' palavras'),
-        paddingMs: 0, // NÃO reaplicar padding de silêncio no JSX
+        paddingMs: getWordPaddingMs(),
         kind: 'words',
         wordIds: wr.wordIds
       });

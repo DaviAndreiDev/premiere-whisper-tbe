@@ -1719,6 +1719,32 @@ function obterAudioPathModeExt(mode) {
         return obterAudioPathExt();
     }
     return obterAudioPathExt();
+function qeRazorTargetedTracksAtTimecode(qeSeq, tc, audioIndices, videoIndices) {
+    var nRazor = 0;
+    audioIndices = audioIndices || [0];
+    videoIndices = videoIndices || [0];
+    var i;
+    for (i = 0; i < audioIndices.length; i++) {
+        try {
+            var at = qeSeq.getAudioTrackAt(audioIndices[i]);
+            if (at) {
+                try { if (at.isLocked && at.isLocked()) continue; } catch (eL) {}
+                at.razor(tc);
+                nRazor++;
+            }
+        } catch (eA) {}
+    }
+    for (i = 0; i < videoIndices.length; i++) {
+        try {
+            var vt = qeSeq.getVideoTrackAt(videoIndices[i]);
+            if (vt) {
+                try { if (vt.isLocked && vt.isLocked()) continue; } catch (eLv) {}
+                vt.razor(tc);
+                nRazor++;
+            }
+        } catch (eV) {}
+    }
+    return nRazor;
 }
 
 /**

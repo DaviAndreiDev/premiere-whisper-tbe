@@ -959,6 +959,9 @@ function doRippleDeleteSelection() {
     .then(function (res) {
       log('Resultado extract: ' + JSON.stringify(res));
 
+      if (State.undoRedoManager && State.doc) {
+        State.undoRedoManager.pushState(State.doc);
+      }
       if (State.doc && !State.doc.edits) State.doc.edits = {};
       if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
 

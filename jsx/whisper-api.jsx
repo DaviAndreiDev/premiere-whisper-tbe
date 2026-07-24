@@ -1059,7 +1059,6 @@ function executarLiftSelecaoAtualExt() {
         var endSec = seq.getOutPoint ? getSecFromTimeObj(seq.getOutPoint()) : 0;
         if (isNaN(startSec)) startSec = 0;
         if (isNaN(endSec)) endSec = 0;
-        if (endSec <= startSec) return jsonErr('Ponto In/Out nao definido na sequencia (startSec=' + startSec + ', endSec=' + endSec + ')');
 
         if (typeof app.enableQE === 'function') app.enableQE();
         var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
@@ -1085,122 +1084,60 @@ function executarLiftSelecaoAtualExt() {
         var movedCount = 0;
         var slop = 0.15;
 
-        function findDomClip(domTrack, cutStart, cutEnd) {
-            if (!domTrack || !domTrack.clips) return null;
-            for (var c = 0; c < domTrack.clips.numItems; c++) {
-                var clip = domTrack.clips[c];
+        // Helper: Move clips in range from sourceTrack (index 0) to targetTrack (index 1)
+        function moveTrackClips(sourceTrack, targetTrack) {
+            if (!sourceTrack || !targetTrack || !sourceTrack.clips) return;
+            for (var c = sourceTrack.clips.numItems - 1; c >= 0; c--) {
+                var clip = sourceTrack.clips[c];
                 if (!clip) continue;
                 var s = parseFloat(clip.start.seconds);
                 var e = parseFloat(clip.end.seconds);
-                if (s >= cutStart - slop && e <= cutEnd + slop) {
-                    return clip;
-                }
-            }
-            return null;
-        }
+                if (s >= startSec - slop && e <= endSec + slop) {
+                    var pItem = clip.projectItem;
+                    var inP = clip.inPoint;
+                    var outP = clip.outPoint;
+                    var tStartSec = clip.start.seconds;
 
-        // Lift Audio (A1 -> A2)
-        if (qeSeq && seq.audioTracks && seq.audioTracks.numTracks >= 2) {
-            try {
-                var qeAudioTrack = qeSeq.getAudioTrackAt(0);
-                var domAudioSource = seq.audioTracks[0];
-                var domAudioTarget = seq.audioTracks[1];
+                    // PProPanel Official pattern: setSelected(true, true) before remove(true, true)
+                    try {
+                        clip.setSelected(true, true);
+                        clip.remove(true, true);
+                    } catch (eRm) {
+                        logExt('Clip remove error: ' + (eRm.message || eRm));
+                    }
+                    movedCount++;
 
-                if (qeAudioTrack) {
-                    for (var ai = qeAudioTrack.numItems - 1; ai >= 0; ai--) {
+                    if (pItem) {
                         try {
-                            var qeItem = qeAudioTrack.getItemAt(ai);
-                            if (!qeItem) continue;
-                            if (qeItemInCutRange(qeItem, startSec, endSec, slop)) {
-                                var domClip = findDomClip(domAudioSource, startSec, endSec);
-                                var pItem = domClip ? domClip.projectItem : null;
-                                var inP = domClip ? domClip.inPoint : null;
-                                var outP = domClip ? domClip.outPoint : null;
-                                var tStart = domClip ? parseFloat(domClip.start.seconds) : startSec;
-
-                                try { qeItem.remove(); } catch (eRmA) {}
-                                movedCount++;
-
-                                if (pItem && domAudioTarget) {
-                                    try {
-                                        if (typeof domAudioTarget.overwriteClip === 'function') {
-                                            domAudioTarget.overwriteClip(pItem, tStart);
-                                        } else if (typeof domAudioTarget.insertClip === 'function') {
-                                            domAudioTarget.insertClip(pItem, tStart);
-                                        }
-                                    } catch (eOwA) {
-                                        logExt('domAudioTarget insert error: ' + (eOwA.message || eOwA));
-                                    }
-                                    var newClips = domAudioTarget.clips;
-                                    if (newClips && newClips.numItems > 0) {
-                                        var newClip = newClips[newClips.numItems - 1];
-                                        if (newClip) {
-                                            try { if (inP) newClip.inPoint = inP; } catch (e1) {}
-                                            try { if (outP) newClip.outPoint = outP; } catch (e2) {}
-                                        }
-                                    }
-                                }
+                            if (typeof targetTrack.overwriteClip === 'function') {
+                                targetTrack.overwriteClip(pItem, tStartSec);
+                            } else if (typeof targetTrack.insertClip === 'function') {
+                                targetTrack.insertClip(pItem, tStartSec);
                             }
-                        } catch (eItemA) {
-                            logExt('Lift audio item error: ' + (eItemA.message || eItemA));
+                        } catch (eOw) {
+                            logExt('Target track insert error: ' + (eOw.message || eOw));
+                        }
+                        var newClips = targetTrack.clips;
+                        if (newClips && newClips.numItems > 0) {
+                            var newClip = newClips[newClips.numItems - 1];
+                            if (newClip) {
+                                try { if (inP) newClip.inPoint = inP; } catch (e1) {}
+                                try { if (outP) newClip.outPoint = outP; } catch (e2) {}
+                            }
                         }
                     }
                 }
-            } catch (eAudio) {
-                logExt('Lift audio track error: ' + (eAudio.message || eAudio));
             }
         }
 
-        // Lift Video (V1 -> V2)
-        if (qeSeq && seq.videoTracks && seq.videoTracks.numTracks >= 2) {
-            try {
-                var qeVideoTrack = qeSeq.getVideoTrackAt(0);
-                var domVideoSource = seq.videoTracks[0];
-                var domVideoTarget = seq.videoTracks[1];
+        // Lift Audio A1 -> A2
+        if (seq.audioTracks && seq.audioTracks.numTracks >= 2) {
+            moveTrackClips(seq.audioTracks[0], seq.audioTracks[1]);
+        }
 
-                if (qeVideoTrack) {
-                    for (var vi = qeVideoTrack.numItems - 1; vi >= 0; vi--) {
-                        try {
-                            var qeItemV = qeVideoTrack.getItemAt(vi);
-                            if (!qeItemV) continue;
-                            if (qeItemInCutRange(qeItemV, startSec, endSec, slop)) {
-                                var domClipV = findDomClip(domVideoSource, startSec, endSec);
-                                var pItemV = domClipV ? domClipV.projectItem : null;
-                                var inPV = domClipV ? domClipV.inPoint : null;
-                                var outPV = domClipV ? domClipV.outPoint : null;
-                                var tStartV = domClipV ? parseFloat(domClipV.start.seconds) : startSec;
-
-                                try { qeItemV.remove(); } catch (eRmV) {}
-                                movedCount++;
-
-                                if (pItemV && domVideoTarget) {
-                                    try {
-                                        if (typeof domVideoTarget.overwriteClip === 'function') {
-                                            domVideoTarget.overwriteClip(pItemV, tStartV);
-                                        } else if (typeof domVideoTarget.insertClip === 'function') {
-                                            domVideoTarget.insertClip(pItemV, tStartV);
-                                        }
-                                    } catch (eOwV) {
-                                        logExt('domVideoTarget insert error: ' + (eOwV.message || eOwV));
-                                    }
-                                    var newClipsV = domVideoTarget.clips;
-                                    if (newClipsV && newClipsV.numItems > 0) {
-                                        var newClipV = newClipsV[newClipsV.numItems - 1];
-                                        if (newClipV) {
-                                            try { if (inPV) newClipV.inPoint = inPV; } catch (e1V) {}
-                                            try { if (outPV) newClipV.outPoint = outPV; } catch (e2V) {}
-                                        }
-                                    }
-                                }
-                            }
-                        } catch (eItemV) {
-                            logExt('Lift video item error: ' + (eItemV.message || eItemV));
-                        }
-                    }
-                }
-            } catch (eVideo) {
-                logExt('Lift video track error: ' + (eVideo.message || eVideo));
-            }
+        // Lift Video V1 -> V2
+        if (seq.videoTracks && seq.videoTracks.numTracks >= 2) {
+            moveTrackClips(seq.videoTracks[0], seq.videoTracks[1]);
         }
 
         logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount + ' In=' + startSec.toFixed(3) + ' Out=' + endSec.toFixed(3));

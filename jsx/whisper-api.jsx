@@ -1022,6 +1022,132 @@ function setInOutPointsExt(startSecStr, endSecStr) {
     }
 }
 
+function executarRippleDeleteSelecaoAtualExt(trackPayloadJson) {
+    try {
+        var seq = app.project && app.project.activeSequence;
+        if (!seq) return jsonErr('Nenhuma sequencia ativa');
+
+        var trackPayload = null;
+        if (trackPayloadJson) {
+            try { trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson; } catch (eP) {}
+        }
+
+        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
+        var targetAudioTracks = (trackPayload && Array.isArray(trackPayload.audioTracks)) ? trackPayload.audioTracks : [1];
+        var targetVideoTracks = (trackPayload && Array.isArray(trackPayload.videoTracks)) ? trackPayload.videoTracks : (includeLinkedVideo ? [1] : []);
+
+        var originalVideoLocks = [];
+        if (seq.videoTracks) {
+            for (var v = 0; v < seq.videoTracks.numTracks; v++) {
+                originalVideoLocks.push(seq.videoTracks[v].locked);
+                var vTrackNum = v + 1;
+                var shouldVUnlocked = includeLinkedVideo && arrayContains(targetVideoTracks, vTrackNum);
+                seq.videoTracks[v].locked = !shouldVUnlocked;
+            }
+        }
+
+        var originalAudioLocks = [];
+        if (seq.audioTracks) {
+            for (var a = 0; a < seq.audioTracks.numTracks; a++) {
+                originalAudioLocks.push(seq.audioTracks[a].locked);
+                var aTrackNum = a + 1;
+                var shouldAUnlocked = arrayContains(targetAudioTracks, aTrackNum);
+                seq.audioTracks[a].locked = !shouldAUnlocked;
+            }
+        }
+
+        var ok = false;
+        try {
+            if (typeof app.enableQE === 'function') app.enableQE();
+            var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
+            if (qeSeq) {
+                qeSeq.extract();
+                ok = true;
+            }
+        } catch (eExtract) {
+            logExt('Erro no qeSeq.extract: ' + (eExtract.message || eExtract));
+        } finally {
+            if (seq.videoTracks) {
+                for (var vR = 0; vR < seq.videoTracks.numTracks && vR < originalVideoLocks.length; vR++) {
+                    try { seq.videoTracks[vR].locked = originalVideoLocks[vR]; } catch (eR1) {}
+                }
+            }
+            if (seq.audioTracks) {
+                for (var aR = 0; aR < seq.audioTracks.numTracks && aR < originalAudioLocks.length; aR++) {
+                    try { seq.audioTracks[aR].locked = originalAudioLocks[aR]; } catch (eR2) {}
+                }
+            }
+        }
+
+        return jsonOk({ success: ok, action: 'extract' });
+    } catch (e) {
+        return jsonErr(e.message || String(e));
+    }
+}
+
+function executarLiftSelecaoAtualExt(trackPayloadJson) {
+    try {
+        var seq = app.project && app.project.activeSequence;
+        if (!seq) return jsonErr('Nenhuma sequencia ativa');
+
+        var trackPayload = null;
+        if (trackPayloadJson) {
+            try { trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson; } catch (eP) {}
+        }
+
+        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
+        var targetAudioTracks = (trackPayload && Array.isArray(trackPayload.audioTracks)) ? trackPayload.audioTracks : [1];
+        var targetVideoTracks = (trackPayload && Array.isArray(trackPayload.videoTracks)) ? trackPayload.videoTracks : (includeLinkedVideo ? [1] : []);
+
+        var originalVideoLocks = [];
+        if (seq.videoTracks) {
+            for (var v = 0; v < seq.videoTracks.numTracks; v++) {
+                originalVideoLocks.push(seq.videoTracks[v].locked);
+                var vTrackNum = v + 1;
+                var shouldVUnlocked = includeLinkedVideo && arrayContains(targetVideoTracks, vTrackNum);
+                seq.videoTracks[v].locked = !shouldVUnlocked;
+            }
+        }
+
+        var originalAudioLocks = [];
+        if (seq.audioTracks) {
+            for (var a = 0; a < seq.audioTracks.numTracks; a++) {
+                originalAudioLocks.push(seq.audioTracks[a].locked);
+                var aTrackNum = a + 1;
+                var shouldAUnlocked = arrayContains(targetAudioTracks, aTrackNum);
+                seq.audioTracks[a].locked = !shouldAUnlocked;
+            }
+        }
+
+        var ok = false;
+        try {
+            if (typeof app.enableQE === 'function') app.enableQE();
+            var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
+            if (qeSeq) {
+                qeSeq.lift();
+                ok = true;
+            }
+        } catch (eLift) {
+            logExt('Erro no qeSeq.lift: ' + (eLift.message || eLift));
+        } finally {
+            if (seq.videoTracks) {
+                for (var vR = 0; vR < seq.videoTracks.numTracks && vR < originalVideoLocks.length; vR++) {
+                    try { seq.videoTracks[vR].locked = originalVideoLocks[vR]; } catch (eR1) {}
+                }
+            }
+            if (seq.audioTracks) {
+                for (var aR = 0; aR < seq.audioTracks.numTracks && aR < originalAudioLocks.length; aR++) {
+                    try { seq.audioTracks[aR].locked = originalAudioLocks[aR]; } catch (eR2) {}
+                }
+            }
+        }
+
+        return jsonOk({ success: ok, action: 'lift' });
+    } catch (e) {
+        return jsonErr(e.message || String(e));
+    }
+}
+
 function diagnosticarTimecodeExt() {
     try {
         var seq = app.project && app.project.activeSequence;

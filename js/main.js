@@ -948,20 +948,121 @@ function rippleDeleteRanges(ranges, label, actionType) {
 
 function doRippleDeleteSelection() {
   var ranges = resolveSelectedRanges();
+  if (!ranges.length && activeCtxWordId) {
+    State.selectedIds = [activeCtxWordId];
+    ranges = resolveSelectedRanges();
+  }
   if (!ranges.length) {
-    log('Nada selecionado para apagar (selecione palavras ou badges ⏸ de silêncio)');
+    log('Nada selecionado para apagar (selecione palavras ou badges de silêncio)');
     return;
   }
-  rippleDeleteRanges(ranges, 'Seleção (Ripple Delete)', 'ripple');
+
+  var payload = {
+    includeLinkedVideo: isLinkedSelectionEnabled(),
+    audioTracks: [1],
+    videoTracks: isLinkedSelectionEnabled() ? [1] : []
+  };
+
+  if (State.undoRedoManager && State.doc) {
+    State.undoRedoManager.pushState(State.doc);
+  }
+
+  var minStart = Infinity;
+  var maxEnd = -Infinity;
+  var padSec = getWordPaddingMs() / 1000.0;
+  ranges.forEach(function (r) {
+    if (r.start < minStart) minStart = r.start;
+    var rEnd = r.kind === 'words' ? (r.end + padSec) : r.end;
+    if (rEnd > maxEnd) maxEnd = rEnd;
+  });
+
+  evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
+    .then(function () {
+      return evalExt(buildEvalCall('executarRippleDeleteSelecaoAtualExt', [JSON.stringify(payload)]), 10000);
+    })
+    .then(function () {
+      if (State.doc && !State.doc.edits) State.doc.edits = {};
+      if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
+
+      ranges.forEach(function (rg) {
+        if (rg.kind === 'words' && rg.wordIds && State.doc) {
+          rg.wordIds.forEach(function (wId) {
+            if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
+              State.doc.edits.deletedWordIds.push(wId);
+            }
+          });
+        }
+        applyLocalAfterRipple(rg.start, rg.end);
+      });
+
+      State.selectedIds = [];
+      if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
+      refreshTranscriptView();
+      saveDocToProject().catch(function () {});
+      log('Ripple Delete executado com sucesso!');
+    })
+    .catch(function (err) {
+      log('Erro ao apagar seleção: ' + (err.message || err));
+    });
 }
 
 function doLiftSelection() {
   var ranges = resolveSelectedRanges();
+  if (!ranges.length && activeCtxWordId) {
+    State.selectedIds = [activeCtxWordId];
+    ranges = resolveSelectedRanges();
+  }
   if (!ranges.length) {
-    log('Nada selecionado para levantar (selecione palavras ou badges ⏸ de silêncio)');
+    log('Nada selecionado para levantar (selecione palavras ou badges de silêncio)');
     return;
   }
-  rippleDeleteRanges(ranges, 'Seleção (Lift)', 'lift');
+
+  var payload = {
+    includeLinkedVideo: isLinkedSelectionEnabled(),
+    audioTracks: [1],
+    videoTracks: isLinkedSelectionEnabled() ? [1] : []
+  };
+
+  if (State.undoRedoManager && State.doc) {
+    State.undoRedoManager.pushState(State.doc);
+  }
+
+  var minStart = Infinity;
+  var maxEnd = -Infinity;
+  var padSec = getWordPaddingMs() / 1000.0;
+  ranges.forEach(function (r) {
+    if (r.start < minStart) minStart = r.start;
+    var rEnd = r.kind === 'words' ? (r.end + padSec) : r.end;
+    if (rEnd > maxEnd) maxEnd = rEnd;
+  });
+
+  evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
+    .then(function () {
+      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', [JSON.stringify(payload)]), 10000);
+    })
+    .then(function () {
+      if (State.doc && !State.doc.edits) State.doc.edits = {};
+      if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
+
+      ranges.forEach(function (rg) {
+        if (rg.kind === 'words' && rg.wordIds && State.doc) {
+          rg.wordIds.forEach(function (wId) {
+            if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
+              State.doc.edits.deletedWordIds.push(wId);
+            }
+          });
+        }
+      });
+
+      State.selectedIds = [];
+      if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
+      refreshTranscriptView();
+      saveDocToProject().catch(function () {});
+      log('Lift executado com sucesso!');
+    })
+    .catch(function (err) {
+      log('Erro ao levantar seleção: ' + (err.message || err));
+    });
 }
 
 ['btn-delete', 'btn-lift'].forEach(function (id) {

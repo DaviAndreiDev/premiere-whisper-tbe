@@ -5,8 +5,8 @@ var csInterface;
 try { csInterface = new CSInterface(); } catch (e) { csInterface = null; }
 
 var PYTHON_EXE = 'C:\\Users\\PC TRABALHO\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe';
-var SCRIPT_PY = 'C:\\AutoCaptions\\whisper_transcribe.py';
-var SILENCE_PY = 'C:\\AutoCaptions\\detect_silences.py';
+var SCRIPT_PY = '';
+var SILENCE_PY = '';
 
 var State = {
   sequenceName: '',
@@ -319,16 +319,24 @@ function decodeExtPath(p) {
   catch (e) { return String(p || '').replace(/%20/g, ' '); }
 }
 
+function getExtPath() {
+  var p = '';
+  try { p = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION); } catch (e) {}
+  p = decodeExtPath(String(p || ''))
+    .replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:)/, '$1').replace(/\//g, '\\');
+  return p || 'C:\\Users\\PC TRABALHO\\AppData\\Roaming\\Adobe\\CEP\\extensions\\com.whisper.captions';
+}
+
+function resolveAssetPath(filename) {
+  return getExtPath().replace(/\\+$/, '') + '\\assets\\' + filename;
+}
+
 function loadJsx() {
   return new Promise(function (resolve, reject) {
     if (!csInterface) { reject(new Error('CSInterface indisponivel')); return; }
-    var extPath = '';
-    try { extPath = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION); } catch (e) {}
-    extPath = decodeExtPath(String(extPath || ''))
-      .replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:)/, '$1').replace(/\//g, '\\');
-    if (!extPath) {
-      extPath = 'C:\\Users\\PC TRABALHO\\AppData\\Roaming\\Adobe\\CEP\\extensions\\com.whisper.captions';
-    }
+    var extPath = getExtPath();
+    SCRIPT_PY = resolveAssetPath('whisper_transcribe.py');
+    SILENCE_PY = resolveAssetPath('detect_silences.py');
     var jsxFileFwd = (extPath.replace(/\\+$/, '') + '\\jsx\\whisper-api.jsx').replace(/\\/g, '/');
     log('JSX: ' + jsxFileFwd);
     csInterface.evalScript('try { $.evalFile("' + jsxFileFwd + '"); "OK"; } catch(e) { "ERR:"+e; }', function () {

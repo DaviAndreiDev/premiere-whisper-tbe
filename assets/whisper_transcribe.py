@@ -45,6 +45,10 @@ def resolve_model_name(model_name):
         "large": "Systran/faster-whisper-large-v3",
         "large-v2": "Systran/faster-whisper-large-v2",
         "large-v3": "Systran/faster-whisper-large-v3",
+        "turbo": "deepdml/faster-whisper-large-v3-turbo",
+        "large-v3-turbo": "deepdml/faster-whisper-large-v3-turbo",
+        "distil-large-v2": "Systran/faster-whisper-distil-large-v2",
+        "distil-large-v3": "Systran/faster-whisper-distil-large-v3",
     }
     return model_map.get(model_name, model_name)
 
@@ -159,6 +163,7 @@ def collect_words(segments_result):
     """Extrai lista de palavras com timestamps de segmentos faster-whisper."""
     words = []
     for seg in segments_result:
+        seg_start = float(getattr(seg, 'start', 0) or 0)
         seg_words = getattr(seg, "words", None) or []
         if seg_words:
             for w in seg_words:
@@ -168,8 +173,8 @@ def collect_words(segments_result):
                 words.append(
                     {
                         "word": t,
-                        "start": _word_start(w),
-                        "end": _word_end(w),
+                        "start": seg_start + _word_start(w),
+                        "end": seg_start + _word_end(w),
                         "conf": round(_word_conf(w), 3),
                     }
                 )

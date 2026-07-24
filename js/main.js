@@ -492,6 +492,8 @@ function updateUndoRedoUI() {
 }
 
 function performUndo() {
+  var stepsToUndo = State.lastOpSteps || 1;
+  State.lastOpSteps = 1;
   if (State.undoRedoManager && State.undoRedoManager.canUndo() && State.doc) {
     var newDoc = State.undoRedoManager.undo(State.doc);
     if (newDoc) {
@@ -501,8 +503,8 @@ function performUndo() {
       saveDocToProject().catch(function (e) { log('Save undo: ' + e.message); });
     }
   }
-  evalExt(buildEvalCall('executarUndoExt', []), 5000).catch(function () {});
-  log('Desfazer (Undo) realizado');
+  evalExt(buildEvalCall('executarUndoExt', [String(stepsToUndo)]), 5000).catch(function () {});
+  log('Desfazer (Undo ' + stepsToUndo + ' passo(s)) realizado');
 }
 
 function performRedo() {
@@ -1011,6 +1013,7 @@ function doLiftSelection() {
       })
       .then(function (res) {
         log('Resultado lift: ' + JSON.stringify(res));
+        State.lastOpSteps = (res && res.stepsCount) ? res.stepsCount : 4;
 
         State.selectedIds = [];
         if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();

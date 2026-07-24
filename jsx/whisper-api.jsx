@@ -1074,6 +1074,7 @@ function executarLiftSelecaoAtualExt() {
         }
 
         var movedCount = 0;
+        var opSteps = 0;
         var slop = 0.15;
 
         // 1. Lift Audio Track
@@ -1101,9 +1102,11 @@ function executarLiftSelecaoAtualExt() {
                     var fps = getSequenceFps(seq);
                     var tc0 = secondsToTimecode(startSec, fps);
                     var tc1 = secondsToTimecode(endSec, fps);
+
+                    // Target ONLY Audio Track 0 (A1) for razoring to keep history clean
                     if (qeSeq) {
-                        try { qeRazorAllAtTimecode(qeSeq, tc0); } catch (eR1) {}
-                        try { qeRazorAllAtTimecode(qeSeq, tc1); } catch (eR2) {}
+                        try { opSteps += qeRazorTargetedTracksAtTimecode(qeSeq, tc0, [0], []); } catch (eR1) {}
+                        try { opSteps += qeRazorTargetedTracksAtTimecode(qeSeq, tc1, [0], []); } catch (eR2) {}
                     }
 
                     if (qeSeq) {
@@ -1115,6 +1118,7 @@ function executarLiftSelecaoAtualExt() {
                                     if (qeItemA && qeItemInCutRange(qeItemA, startSec, endSec, slop)) {
                                         qeItemA.remove();
                                         movedCount++;
+                                        opSteps++;
                                     }
                                 }
                             }
@@ -1127,8 +1131,10 @@ function executarLiftSelecaoAtualExt() {
                         try {
                             if (typeof domA2.overwriteClip === 'function') {
                                 domA2.overwriteClip(pItemA, startSec);
+                                opSteps++;
                             } else if (typeof domA2.insertClip === 'function') {
                                 domA2.insertClip(pItemA, startSec);
+                                opSteps++;
                             }
                             var newClipsA = domA2.clips;
                             if (newClipsA && newClipsA.numItems > 0) {
@@ -1183,6 +1189,16 @@ function executarLiftSelecaoAtualExt() {
                     var cutInV = origInV + (startSec - origStartV);
                     var cutOutV = cutInV + (endSec - startSec);
 
+                    var fpsV = getSequenceFps(seq);
+                    var tc0V = secondsToTimecode(startSec, fpsV);
+                    var tc1V = secondsToTimecode(endSec, fpsV);
+
+                    // Target ONLY Video Track 0 (V1) for razoring
+                    if (qeSeq) {
+                        try { opSteps += qeRazorTargetedTracksAtTimecode(qeSeq, tc0V, [], [0]); } catch (eR1V) {}
+                        try { opSteps += qeRazorTargetedTracksAtTimecode(qeSeq, tc1V, [], [0]); } catch (eR2V) {}
+                    }
+
                     if (qeSeq) {
                         try {
                             var qeV1 = qeSeq.getVideoTrackAt(0);
@@ -1192,6 +1208,7 @@ function executarLiftSelecaoAtualExt() {
                                     if (qeItemV && qeItemInCutRange(qeItemV, startSec, endSec, slop)) {
                                         qeItemV.remove();
                                         movedCount++;
+                                        opSteps++;
                                     }
                                 }
                             }
@@ -1204,8 +1221,10 @@ function executarLiftSelecaoAtualExt() {
                         try {
                             if (typeof domV2.overwriteClip === 'function') {
                                 domV2.overwriteClip(pItemV, startSec);
+                                opSteps++;
                             } else if (typeof domV2.insertClip === 'function') {
                                 domV2.insertClip(pItemV, startSec);
+                                opSteps++;
                             }
                             var newClipsV = domV2.clips;
                             if (newClipsV && newClipsV.numItems > 0) {
@@ -1238,43 +1257,49 @@ function executarLiftSelecaoAtualExt() {
             }
         }
 
-        logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount + ' In=' + startSec.toFixed(3) + ' Out=' + endSec.toFixed(3));
-        return jsonOk({ success: true, action: 'lift_moved_to_track_2', moved: movedCount });
+        if (opSteps < 1) opSteps = 1;
+        logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount + ' opSteps=' + opSteps + ' In=' + startSec.toFixed(3) + ' Out=' + endSec.toFixed(3));
+        return jsonOk({ success: true, action: 'lift_moved_to_track_2', moved: movedCount, stepsCount: opSteps });
     } catch (e) {
         return jsonErr('Erro no lift: ' + (e.message || String(e)));
     }
 }
 
-function executarUndoExt() {
+function executarUndoExt(stepsStr) {
     try {
+        var steps = parseInt(stepsStr, 10);
+        if (isNaN(steps) || steps < 1) steps = 1;
+        if (steps > 30) steps = 30;
+
         if (typeof app.enableQE === 'function') app.enableQE();
 
-        if (typeof qe !== 'undefined' && qe.project && typeof qe.project.undo === 'function') {
-            try {
-                qe.project.undo();
-                logExt('executarUndoExt: QE undo executed');
-                return jsonOk({ success: true, action: 'qe_undo' });
-            } catch (eQe) {}
-        }
-
-        var cmdNames = ["Undo", "Desfazer", "Edit > Undo", "Editar > Desfazer"];
-        for (var i = 0; i < cmdNames.length; i++) {
-            try {
-                var cid = app.findCmdID ? app.findCmdID(cmdNames[i]) : 0;
-                if (cid && cid > 0) {
-                    app.executeCommand(cid);
-                    logExt('executarUndoExt: app.executeCommand(' + cmdNames[i] + ') executed');
-                    return jsonOk({ success: true, action: 'cmd_undo', cmd: cmdNames[i], id: cid });
+        var undone = 0;
+        for (var s = 0; s < steps; s++) {
+            var stepDone = false;
+            if (typeof qe !== 'undefined' && qe.project && typeof qe.project.undo === 'function') {
+                try {
+                    qe.project.undo();
+                    undone++;
+                    stepDone = true;
+                } catch (eQe) {}
+            }
+            if (!stepDone) {
+                var cmdNames = ["Undo", "Desfazer", "Edit > Undo", "Editar > Desfazer"];
+                for (var i = 0; i < cmdNames.length; i++) {
+                    try {
+                        var cid = app.findCmdID ? app.findCmdID(cmdNames[i]) : 0;
+                        if (cid && cid > 0) {
+                            app.executeCommand(cid);
+                            undone++;
+                            stepDone = true;
+                            break;
+                        }
+                    } catch (eC) {}
                 }
-            } catch (eC) {}
+            }
         }
-
-        try {
-            app.executeCommand(16);
-            return jsonOk({ success: true, action: 'cmd_16_undo' });
-        } catch (e16) {}
-
-        return jsonErr('Undo nao disponivel no Premiere');
+        logExt('executarUndoExt: ' + undone + ' undo step(s) executed (requested ' + steps + ')');
+        return jsonOk({ success: true, action: 'qe_undo', steps: undone });
     } catch (e) {
         return jsonErr('Erro no undo: ' + (e.message || String(e)));
     }

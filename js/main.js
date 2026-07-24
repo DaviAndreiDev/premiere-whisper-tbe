@@ -898,12 +898,18 @@ function rippleDeleteRanges(ranges, label, actionType) {
     var okCount = (res && res.ok != null) ? res.ok : ordered.length;
     var failCount = (res && res.fail != null) ? res.fail : 0;
 
+    if (State.doc && !State.doc.edits) State.doc.edits = {};
+    if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
+
     ordered.forEach(function (rg) {
-      if (rg.kind === 'words' && rg.wordIds) {
+      if (rg.kind === 'words' && rg.wordIds && State.doc) {
         rg.wordIds.forEach(function (wId) {
-          TranscriptCore.setTextOverride(State.doc, wId, '[removido]');
+          if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
+            State.doc.edits.deletedWordIds.push(wId);
+          }
         });
-      } else {
+      }
+      if (!isLift) {
         applyLocalAfterRipple(rg.start, rg.end);
       }
     });

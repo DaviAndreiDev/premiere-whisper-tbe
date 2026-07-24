@@ -1953,6 +1953,7 @@ function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
 
         var qeSeq = null;
         try {
+            if (typeof app.enableQE === 'function') app.enableQE();
             if (typeof qe !== 'undefined' && qe.project) {
                 qeSeq = qe.project.getActiveSequence();
             }

@@ -1041,7 +1041,7 @@ function executarRippleDeleteSelecaoAtualExt() {
     }
 }
 
-// ponytail: Simple QE lift on active sequence In/Out
+// ponytail: Simple QE lift on active sequence In/Out with command fallbacks
 function executarLiftSelecaoAtualExt() {
     try {
         var seq = app.project && app.project.activeSequence;
@@ -1050,11 +1050,37 @@ function executarLiftSelecaoAtualExt() {
         if (typeof qe !== 'undefined' && qe.project) {
             var qeSeq = qe.project.getActiveSequence();
             if (qeSeq) {
-                qeSeq.lift();
-                return jsonOk({ success: true, action: 'lift' });
+                if (typeof qeSeq.lift === 'function') {
+                    qeSeq.lift();
+                    return jsonOk({ success: true, action: 'lift_qe_lift' });
+                }
+                if (typeof qeSeq.liftSelection === 'function') {
+                    qeSeq.liftSelection();
+                    return jsonOk({ success: true, action: 'lift_qe_liftSelection' });
+                }
+                if (typeof qeSeq.remove === 'function') {
+                    qeSeq.remove();
+                    return jsonOk({ success: true, action: 'lift_qe_remove' });
+                }
+                if (typeof qeSeq.delete === 'function') {
+                    qeSeq.delete();
+                    return jsonOk({ success: true, action: 'lift_qe_delete' });
+                }
+                if (typeof qeSeq.clear === 'function') {
+                    qeSeq.clear();
+                    return jsonOk({ success: true, action: 'lift_qe_clear' });
+                }
             }
         }
-        return jsonErr('qeSeq indisponivel');
+        try {
+            var liftCmdId = app.findCmdID ? app.findCmdID("Lift") : null;
+            if (liftCmdId) {
+                app.executeCommand(liftCmdId);
+                return jsonOk({ success: true, action: 'lift_cmd_id' });
+            }
+        } catch (eCmd) {}
+
+        return jsonErr('Nenhum metodo de lift disponivel na QE API');
     } catch (e) {
         return jsonErr('Erro no lift: ' + (e.message || String(e)));
     }

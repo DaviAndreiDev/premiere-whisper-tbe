@@ -919,6 +919,7 @@ function rippleDeleteRanges(ranges, label, actionType) {
   });
 }
 
+// ponytail: Clean, zero-abstraction ripple delete execution
 function doRippleDeleteSelection() {
   log('Ação: Clique em Apagar / Ripple Delete');
   var ranges = resolveSelectedRanges();
@@ -927,13 +928,52 @@ function doRippleDeleteSelection() {
     ranges = resolveSelectedRanges();
   }
   if (!ranges.length) {
-    log('Nenhum item válido selecionado para apagar');
+    log('Nenhum item selecionado para apagar');
     return;
   }
-  log('Apagando ' + ranges.length + ' range(s): ' + JSON.stringify(ranges));
-  rippleDeleteRanges(ranges, 'Seleção (Ripple Delete)', 'ripple');
+
+  var minStart = Infinity;
+  var maxEnd = -Infinity;
+  ranges.forEach(function (r) {
+    if (r.start < minStart) minStart = r.start;
+    if (r.end > maxEnd) maxEnd = r.end;
+  });
+
+  log('In/Out: ' + minStart.toFixed(3) + 's até ' + maxEnd.toFixed(3) + 's');
+
+  evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
+    .then(function () {
+      return evalExt(buildEvalCall('executarRippleDeleteSelecaoAtualExt', []), 10000);
+    })
+    .then(function (res) {
+      log('Resultado extract: ' + JSON.stringify(res));
+
+      if (State.doc && !State.doc.edits) State.doc.edits = {};
+      if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
+
+      ranges.forEach(function (rg) {
+        if (rg.kind === 'words' && rg.wordIds && State.doc) {
+          rg.wordIds.forEach(function (wId) {
+            if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
+              State.doc.edits.deletedWordIds.push(wId);
+            }
+          });
+        }
+        applyLocalAfterRipple(rg.start, rg.end);
+      });
+
+      State.selectedIds = [];
+      if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
+      refreshTranscriptView();
+      saveDocToProject().catch(function () {});
+      log('Ripple Delete concluído!');
+    })
+    .catch(function (err) {
+      log('ERRO no Ripple Delete: ' + (err.message || err));
+    });
 }
 
+// ponytail: Clean, zero-abstraction lift execution
 function doLiftSelection() {
   log('Ação: Clique em Levantar / Lift');
   var ranges = resolveSelectedRanges();
@@ -942,11 +982,48 @@ function doLiftSelection() {
     ranges = resolveSelectedRanges();
   }
   if (!ranges.length) {
-    log('Nenhum item válido selecionado para levantar');
+    log('Nenhum item selecionado para levantar');
     return;
   }
-  log('Levantando ' + ranges.length + ' range(s): ' + JSON.stringify(ranges));
-  rippleDeleteRanges(ranges, 'Seleção (Lift)', 'lift');
+
+  var minStart = Infinity;
+  var maxEnd = -Infinity;
+  ranges.forEach(function (r) {
+    if (r.start < minStart) minStart = r.start;
+    if (r.end > maxEnd) maxEnd = r.end;
+  });
+
+  log('In/Out: ' + minStart.toFixed(3) + 's até ' + maxEnd.toFixed(3) + 's');
+
+  evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
+    .then(function () {
+      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', []), 10000);
+    })
+    .then(function (res) {
+      log('Resultado lift: ' + JSON.stringify(res));
+
+      if (State.doc && !State.doc.edits) State.doc.edits = {};
+      if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
+
+      ranges.forEach(function (rg) {
+        if (rg.kind === 'words' && rg.wordIds && State.doc) {
+          rg.wordIds.forEach(function (wId) {
+            if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
+              State.doc.edits.deletedWordIds.push(wId);
+            }
+          });
+        }
+      });
+
+      State.selectedIds = [];
+      if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
+      refreshTranscriptView();
+      saveDocToProject().catch(function () {});
+      log('Lift concluído!');
+    })
+    .catch(function (err) {
+      log('ERRO no Lift: ' + (err.message || err));
+    });
 }
 
 ['btn-delete', 'btn-lift'].forEach(function (id) {

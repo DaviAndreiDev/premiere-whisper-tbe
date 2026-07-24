@@ -1022,167 +1022,41 @@ function setInOutPointsExt(startSecStr, endSecStr) {
     }
 }
 
-function executarRippleDeleteSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
+// ponytail: Simple QE extract on active sequence In/Out
+function executarRippleDeleteSelecaoAtualExt() {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
-
-        var startSec = parseFloat(startSecStr);
-        var endSec = parseFloat(endSecStr);
-
-        var trackPayload = null;
-        if (trackPayloadJson) {
-            try { trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson; } catch (eP) {}
-        }
-
-        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
-        var targetAudioTracks = (trackPayload && Array.isArray(trackPayload.audioTracks)) ? trackPayload.audioTracks : [1];
-        var targetVideoTracks = (trackPayload && Array.isArray(trackPayload.videoTracks)) ? trackPayload.videoTracks : (includeLinkedVideo ? [1] : []);
-
-        var originalVideoLocks = [];
-        if (seq.videoTracks) {
-            for (var v = 0; v < seq.videoTracks.numTracks; v++) {
-                originalVideoLocks.push(seq.videoTracks[v].locked);
-                var vTrackNum = v + 1;
-                var shouldVUnlocked = includeLinkedVideo && arrayContains(targetVideoTracks, vTrackNum);
-                seq.videoTracks[v].locked = !shouldVUnlocked;
-            }
-        }
-
-        var originalAudioLocks = [];
-        if (seq.audioTracks) {
-            for (var a = 0; a < seq.audioTracks.numTracks; a++) {
-                originalAudioLocks.push(seq.audioTracks[a].locked);
-                var aTrackNum = a + 1;
-                var shouldAUnlocked = arrayContains(targetAudioTracks, aTrackNum);
-                seq.audioTracks[a].locked = !shouldAUnlocked;
-            }
-        }
-
-        if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
-            try { seq.setInPoint(startSec); } catch (e1) {
-                try { var t1 = new Time(); t1.seconds = startSec; seq.setInPoint(t1); } catch (e2) {}
-            }
-            try { seq.setOutPoint(endSec); } catch (e3) {
-                try { var t2 = new Time(); t2.seconds = endSec; seq.setOutPoint(t2); } catch (e4) {}
-            }
-        }
-
-        var ok = false;
-        try {
-            app.enableQE();
-            var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
+        if (typeof app.enableQE === 'function') app.enableQE();
+        if (typeof qe !== 'undefined' && qe.project) {
+            var qeSeq = qe.project.getActiveSequence();
             if (qeSeq) {
-                if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
-                    var fps = getSequenceFps(seq);
-                    var tc0 = secondsToTimecode(startSec, fps);
-                    var tc1 = secondsToTimecode(endSec, fps);
-                    try { qeSeq.setInPoint(tc0); } catch (eTc1) {}
-                    try { qeSeq.setOutPoint(tc1); } catch (eTc2) {}
-                }
                 qeSeq.extract();
-                ok = true;
-            }
-        } catch (eExtract) {
-            logExt('Erro no qeSeq.extract: ' + (eExtract.message || eExtract));
-        } finally {
-            if (seq.videoTracks) {
-                for (var vR = 0; vR < seq.videoTracks.numTracks && vR < originalVideoLocks.length; vR++) {
-                    try { seq.videoTracks[vR].locked = originalVideoLocks[vR]; } catch (eR1) {}
-                }
-            }
-            if (seq.audioTracks) {
-                for (var aR = 0; aR < seq.audioTracks.numTracks && aR < originalAudioLocks.length; aR++) {
-                    try { seq.audioTracks[aR].locked = originalAudioLocks[aR]; } catch (eR2) {}
-                }
+                return jsonOk({ success: true, action: 'extract' });
             }
         }
-
-        return jsonOk({ success: ok, action: 'extract' });
+        return jsonErr('qeSeq indisponivel');
     } catch (e) {
-        return jsonErr(e.message || String(e));
+        return jsonErr('Erro no extract: ' + (e.message || String(e)));
     }
 }
 
-function executarLiftSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
+// ponytail: Simple QE lift on active sequence In/Out
+function executarLiftSelecaoAtualExt() {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
-
-        var startSec = parseFloat(startSecStr);
-        var endSec = parseFloat(endSecStr);
-
-        var trackPayload = null;
-        if (trackPayloadJson) {
-            try { trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson; } catch (eP) {}
-        }
-
-        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
-        var targetAudioTracks = (trackPayload && Array.isArray(trackPayload.audioTracks)) ? trackPayload.audioTracks : [1];
-        var targetVideoTracks = (trackPayload && Array.isArray(trackPayload.videoTracks)) ? trackPayload.videoTracks : (includeLinkedVideo ? [1] : []);
-
-        var originalVideoLocks = [];
-        if (seq.videoTracks) {
-            for (var v = 0; v < seq.videoTracks.numTracks; v++) {
-                originalVideoLocks.push(seq.videoTracks[v].locked);
-                var vTrackNum = v + 1;
-                var shouldVUnlocked = includeLinkedVideo && arrayContains(targetVideoTracks, vTrackNum);
-                seq.videoTracks[v].locked = !shouldVUnlocked;
-            }
-        }
-
-        var originalAudioLocks = [];
-        if (seq.audioTracks) {
-            for (var a = 0; a < seq.audioTracks.numTracks; a++) {
-                originalAudioLocks.push(seq.audioTracks[a].locked);
-                var aTrackNum = a + 1;
-                var shouldAUnlocked = arrayContains(targetAudioTracks, aTrackNum);
-                seq.audioTracks[a].locked = !shouldAUnlocked;
-            }
-        }
-
-        if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
-            try { seq.setInPoint(startSec); } catch (e1) {
-                try { var t1 = new Time(); t1.seconds = startSec; seq.setInPoint(t1); } catch (e2) {}
-            }
-            try { seq.setOutPoint(endSec); } catch (e3) {
-                try { var t2 = new Time(); t2.seconds = endSec; seq.setOutPoint(t2); } catch (e4) {}
-            }
-        }
-
-        var ok = false;
-        try {
-            app.enableQE();
-            var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
+        if (typeof app.enableQE === 'function') app.enableQE();
+        if (typeof qe !== 'undefined' && qe.project) {
+            var qeSeq = qe.project.getActiveSequence();
             if (qeSeq) {
-                if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
-                    var fps = getSequenceFps(seq);
-                    var tc0 = secondsToTimecode(startSec, fps);
-                    var tc1 = secondsToTimecode(endSec, fps);
-                    try { qeSeq.setInPoint(tc0); } catch (eTc1) {}
-                    try { qeSeq.setOutPoint(tc1); } catch (eTc2) {}
-                }
                 qeSeq.lift();
-                ok = true;
-            }
-        } catch (eLift) {
-            logExt('Erro no qeSeq.lift: ' + (eLift.message || eLift));
-        } finally {
-            if (seq.videoTracks) {
-                for (var vR = 0; vR < seq.videoTracks.numTracks && vR < originalVideoLocks.length; vR++) {
-                    try { seq.videoTracks[vR].locked = originalVideoLocks[vR]; } catch (eR1) {}
-                }
-            }
-            if (seq.audioTracks) {
-                for (var aR = 0; aR < seq.audioTracks.numTracks && aR < originalAudioLocks.length; aR++) {
-                    try { seq.audioTracks[aR].locked = originalAudioLocks[aR]; } catch (eR2) {}
-                }
+                return jsonOk({ success: true, action: 'lift' });
             }
         }
-
-        return jsonOk({ success: ok, action: 'lift' });
+        return jsonErr('qeSeq indisponivel');
     } catch (e) {
-        return jsonErr(e.message || String(e));
+        return jsonErr('Erro no lift: ' + (e.message || String(e)));
     }
 }
 

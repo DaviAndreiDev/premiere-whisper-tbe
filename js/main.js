@@ -958,6 +958,15 @@ function doLiftSelection() {
   rippleDeleteRanges(ranges, 'Seleção (Lift)', 'lift');
 }
 
+['btn-delete', 'btn-lift'].forEach(function (id) {
+  var el = document.getElementById(id);
+  if (el) {
+    el.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+    });
+  }
+});
+
 document.getElementById('btn-delete').addEventListener('click', doRippleDeleteSelection);
 
 var btnLiftEl = document.getElementById('btn-lift');
@@ -972,6 +981,118 @@ document.getElementById('transcript-view').addEventListener('keydown', function 
       doLiftSelection();
     } else {
       doRippleDeleteSelection();
+    }
+  }
+});
+
+// ============================================================
+// Custom Context Menu (Menu do Botão Direito no Texto)
+// ============================================================
+
+document.addEventListener('contextmenu', function (e) {
+  e.preventDefault();
+});
+
+var ctxMenuEl = document.getElementById('tx-context-menu');
+var activeCtxWordId = null;
+
+function hideContextMenu() {
+  if (ctxMenuEl) ctxMenuEl.style.display = 'none';
+}
+
+document.addEventListener('click', hideContextMenu);
+document.addEventListener('scroll', hideContextMenu, true);
+
+var txViewContainer = document.getElementById('transcript-view');
+if (txViewContainer) {
+  txViewContainer.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    var twEl = e.target.closest('.tw');
+    if (!twEl) {
+      hideContextMenu();
+      return;
+    }
+
+    var wId = twEl.getAttribute('data-id');
+    if (wId) {
+      activeCtxWordId = wId;
+      if (!State.selectedIds || State.selectedIds.indexOf(wId) === -1) {
+        State.selectedIds = [wId];
+        if (TranscriptUI && TranscriptUI.setSelectedIds) {
+          TranscriptUI.setSelectedIds([wId]);
+        }
+      }
+    }
+
+    if (ctxMenuEl) {
+      ctxMenuEl.style.display = 'block';
+      var x = Math.min(e.clientX, window.innerWidth - 220);
+      var y = Math.min(e.clientY, window.innerHeight - 200);
+      ctxMenuEl.style.left = x + 'px';
+      ctxMenuEl.style.top = y + 'px';
+    }
+  });
+}
+
+document.getElementById('ctx-ripple-delete').addEventListener('click', function (e) {
+  e.stopPropagation();
+  hideContextMenu();
+  doRippleDeleteSelection();
+});
+
+document.getElementById('ctx-lift').addEventListener('click', function (e) {
+  e.stopPropagation();
+  hideContextMenu();
+  doLiftSelection();
+});
+
+document.getElementById('ctx-edit-word').addEventListener('click', function (e) {
+  e.stopPropagation();
+  hideContextMenu();
+  if (activeCtxWordId && State.doc) {
+    var words = TranscriptCore.activeWords(State.doc);
+    var targetW = words.find(function (w) { return w.id === activeCtxWordId; });
+    var curText = targetW ? targetW.word : '';
+    var newText = window.prompt('Editar texto da palavra:', curText);
+    if (newText !== null && newText.trim()) {
+      if (State.undoRedoManager) State.undoRedoManager.pushState(State.doc);
+      TranscriptCore.setTextOverride(State.doc, activeCtxWordId, newText.trim());
+      refreshTranscriptView();
+      saveDocToProject().catch(function () {});
+    }
+  }
+});
+
+document.getElementById('ctx-set-in-out').addEventListener('click', function (e) {
+  e.stopPropagation();
+  hideContextMenu();
+  if (State.selectedIds && State.selectedIds.length) {
+    var ranges = resolveSelectedRanges();
+    if (ranges && ranges.length) {
+      var minStart = Infinity;
+      var maxEnd = -Infinity;
+      var padSec = getWordPaddingMs() / 1000.0;
+      ranges.forEach(function (r) {
+        if (r.start < minStart) minStart = r.start;
+        var rEnd = r.kind === 'words' ? (r.end + padSec) : r.end;
+        if (rEnd > maxEnd) maxEnd = rEnd;
+      });
+      if (minStart !== Infinity && maxEnd !== -Infinity && maxEnd > minStart) {
+        evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000).catch(function () {});
+      }
+    }
+  }
+});
+
+document.getElementById('ctx-toggle-filler').addEventListener('click', function (e) {
+  e.stopPropagation();
+  hideContextMenu();
+  if (activeCtxWordId && State.doc) {
+    var words = TranscriptCore.activeWords(State.doc);
+    var targetW = words.find(function (w) { return w.id === activeCtxWordId; });
+    if (targetW) {
+      targetW.isFiller = !targetW.isFiller;
+      refreshTranscriptView();
     }
   }
 });

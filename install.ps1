@@ -95,14 +95,57 @@ Get-ChildItem -Path $origem -Recurse -File | ForEach-Object {
 }
 
 Write-Host ""
-Write-Host "=== $copiados arquivos copiados! ==="
+Write-Host "=== Verificando dependencias Python / Whisper ==="
+
+$pythonExe = ""
+$pythonCmd = Get-Command "python" -ErrorAction SilentlyContinue
+if (-not $pythonCmd) {
+    $pythonCmd = Get-Command "python3" -ErrorAction SilentlyContinue
+}
+
+if ($pythonCmd) {
+    $pythonExe = $pythonCmd.Source
+} else {
+    $candPaths = @(
+        "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe",
+        "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
+        "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe",
+        "C:\Python311\python.exe"
+    )
+    foreach ($c in $candPaths) {
+        if (Test-Path $c) {
+            $pythonExe = $c
+            break
+        }
+    }
+}
+
+if (-not $pythonExe) {
+    Write-Host "Python nao encontrado. Tentando instalar via Winget..." -ForegroundColor Yellow
+    try {
+        winget install Python.Python.3.11 --silent --accept-package-agreements --accept-source-agreements
+        $pythonExe = "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe"
+    } catch {
+        Write-Host "Aviso: Nao foi possivel instalar o Python automaticamente. Baixe em https://www.python.org" -ForegroundColor Red
+    }
+}
+
+if ($pythonExe -and (Test-Path $pythonExe)) {
+    Write-Host "Python encontrado: $pythonExe" -ForegroundColor Green
+    Write-Host "Instalando/atualizando dependencias de IA (openai-whisper, faster-whisper, ffmpeg-python)..." -ForegroundColor Cyan
+    try {
+        & $pythonExe -m pip install --upgrade pip openai-whisper faster-whisper ffmpeg-python
+        Write-Host "Dependencias instaladas com sucesso!" -ForegroundColor Green
+    } catch {
+        Write-Host "Erro ao instalar pacotes via pip: $_" -ForegroundColor Red
+    }
+}
+
 Write-Host ""
-Write-Host "DEPENDENCIAS:"
-Write-Host "  - Python: $env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe"
-Write-Host "  - Script: C:\AutoCaptions\whisper_transcribe.py"
+Write-Host "=== $copiados arquivos copiados! ==="
 Write-Host ""
 Write-Host "PROXIMOS PASSOS:"
 Write-Host "  1. FECHE e ABRA o Premiere Pro"
-Write-Host "  2. Window > Extensions > Whisper Captions"
+Write-Host "  2. Janela > Extensoes > Whisper Captions"
 Write-Host ""
 Write-Host "Para desinstalar: .\install.ps1 -Uninstall"

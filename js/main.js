@@ -1107,14 +1107,62 @@ document.getElementById('btn-remove-all-silences').addEventListener('click', fun
 // Transcrever
 // ============================================================
 
+function installDependencies() {
+  var req = getNodeRequire();
+  if (!req) {
+    log('Node.js indisponível para instalação automática.');
+    return;
+  }
+  var cp;
+  try { cp = req('child_process'); } catch (eCp) { cp = null; }
+  if (!cp) {
+    log('Módulo child_process indisponível.');
+    return;
+  }
+  log('=== Instalando Dependências Python / Whisper ===');
+  log('Buscando ambiente Python...');
+
+  evalExt(buildEvalCall('verificarDependenciasExt', []), 10000).then(function (r) {
+    var pythonPath = (r && r.pythonFound && r.pythonPath) ? r.pythonPath : 'python';
+    log('Usando Python: ' + pythonPath);
+    log('Executando pip install (openai-whisper, faster-whisper, ffmpeg-python)...');
+
+    var child = cp.spawn(pythonPath, ['-m', 'pip', 'install', '--upgrade', 'pip', 'openai-whisper', 'faster-whisper', 'ffmpeg-python'], { shell: true });
+
+    child.stdout.on('data', function (data) {
+      var txt = String(data).trim();
+      if (txt) log('[pip] ' + txt);
+    });
+    child.stderr.on('data', function (data) {
+      var txt = String(data).trim();
+      if (txt) log('[pip] ' + txt);
+    });
+    child.on('close', function (code) {
+      if (code === 0) {
+        log('=== Dependências instaladas com SUCESSO! ===');
+      } else {
+        log('Pip finalizou com código: ' + code);
+      }
+      evalExt(buildEvalCall('verificarDependenciasExt', []), 15000).catch(function () {});
+    });
+  }).catch(function (e) {
+    log('Erro ao instalar dependências: ' + e.message);
+  });
+}
+
+var btnInstalarDepsEl = document.getElementById('btn-instalar-deps');
+if (btnInstalarDepsEl) {
+  btnInstalarDepsEl.addEventListener('click', installDependencies);
+}
+
 document.getElementById('btn-verificar').addEventListener('click', function () {
   if (!State.jsxReady) return;
   log('=== Verificando ===');
   log('Node: ' + (getNodeRequire() ? 'OK' : 'FALHOU'));
   evalExt(buildEvalCall('verificarDependenciasExt', []), 15000).then(function (r) {
     if (!r) return;
-    log('Python: ' + (r.pythonFound ? 'OK' : 'N/A'));
-    log('Script: ' + (r.scriptFound ? 'OK' : 'N/A'));
+    log('Python: ' + (r.pythonFound ? 'OK (' + r.pythonPath + ')' : 'N/A'));
+    log('Script: ' + (r.scriptFound ? 'OK (' + r.scriptPath + ')' : 'N/A'));
     log('Modelos: ' + ((r.models || []).join(', ') || 'nenhum'));
   }).catch(function (e) { log('ERRO: ' + e.message); });
 });

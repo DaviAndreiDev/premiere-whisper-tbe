@@ -107,11 +107,62 @@ function verificarSequenciaExt() {
 // VERIFICAR DEPENDENCIAS
 // ============================================================
 
+function encontrarPythonPath() {
+    if (CONFIG.pythonExe && fileExists(CONFIG.pythonExe)) return toWinPath(CONFIG.pythonExe);
+    try {
+        var out = system.callSystem('cmd.exe /c "where python"');
+        if (out) {
+            var lines = String(out).split(/[\r\n]+/);
+            for (var i = 0; i < lines.length; i++) {
+                var p = strTrim(lines[i]);
+                if (p && fileExists(p) && p.toLowerCase().indexOf('windowsapps') === -1) {
+                    CONFIG.pythonExe = p;
+                    return toWinPath(p);
+                }
+            }
+        }
+    } catch (eW) {}
+    var envLocal = $.getenv('LOCALAPPDATA') || 'C:\\Users\\PC TRABALHO\\AppData\\Local';
+    var cand = [
+        envLocal + '\\Python\\pythoncore-3.14-64\\python.exe',
+        envLocal + '\\Programs\\Python\\Python311\\python.exe',
+        envLocal + '\\Programs\\Python\\Python312\\python.exe',
+        envLocal + '\\Programs\\Python\\Python310\\python.exe',
+        'C:\\Python311\\python.exe',
+        'C:\\Python310\\python.exe'
+    ];
+    for (var j = 0; j < cand.length; j++) {
+        if (fileExists(cand[j])) {
+            CONFIG.pythonExe = cand[j];
+            return toWinPath(cand[j]);
+        }
+    }
+    return '';
+}
+
+function encontrarScriptPath() {
+    if (CONFIG.scriptPath && fileExists(CONFIG.scriptPath)) return toWinPath(CONFIG.scriptPath);
+    try {
+        var folderJSX = new File($.fileName).parent;
+        var rootFolder = folderJSX.parent;
+        var candExt = toWinPath(rootFolder.fsName + '\\assets\\whisper_transcribe.py');
+        if (fileExists(candExt)) {
+            CONFIG.scriptPath = candExt;
+            return candExt;
+        }
+    } catch (eE) {}
+    var legacy = 'C:\\AutoCaptions\\whisper_transcribe.py';
+    if (fileExists(legacy)) {
+        CONFIG.scriptPath = legacy;
+        return legacy;
+    }
+    return '';
+}
+
 function verificarDependenciasExt() {
     try {
-        var pythonExe = toWinPath(CONFIG.pythonExe);
-        var pythonFile = new File(pythonExe);
-        var pythonFound = pythonFile.exists;
+        var pythonExe = encontrarPythonPath();
+        var pythonFound = (pythonExe !== '' && fileExists(pythonExe));
 
         var pythonVersion = '';
         if (pythonFound) {
@@ -121,8 +172,8 @@ function verificarDependenciasExt() {
             } catch (eVer) {}
         }
 
-        var scriptFile = new File(toWinPath(CONFIG.scriptPath));
-        var scriptFound = scriptFile.exists;
+        var scriptPath = encontrarScriptPath();
+        var scriptFound = (scriptPath !== '' && fileExists(scriptPath));
 
         var models = [];
         try {
@@ -146,10 +197,10 @@ function verificarDependenciasExt() {
             pythonPath: pythonExe,
             pythonVersion: pythonVersion,
             scriptFound: scriptFound,
-            scriptPath: toWinPath(CONFIG.scriptPath),
+            scriptPath: scriptPath,
             models: models,
             presetOk: presetOk,
-            ready: pythonFound && scriptFound && models.length > 0
+            ready: pythonFound && scriptFound
         });
     } catch (e) {
         return jsonErr(e.message || String(e));

@@ -34,23 +34,59 @@ def list_cached_models():
 
 def resolve_model_name(model_name):
     model_map = {
-        "tiny": "Systran/faster-whisper-tiny",
-        "tiny.en": "Systran/faster-whisper-tiny.en",
-        "base": "Systran/faster-whisper-base",
-        "base.en": "Systran/faster-whisper-base.en",
-        "small": "Systran/faster-whisper-small",
-        "small.en": "Systran/faster-whisper-small.en",
-        "medium": "Systran/faster-whisper-medium",
-        "medium.en": "Systran/faster-whisper-medium.en",
-        "large": "Systran/faster-whisper-large-v3",
-        "large-v2": "Systran/faster-whisper-large-v2",
-        "large-v3": "Systran/faster-whisper-large-v3",
-        "turbo": "deepdml/faster-whisper-large-v3-turbo",
-        "large-v3-turbo": "deepdml/faster-whisper-large-v3-turbo",
+        "large-v3-turbo": "turbo",
+        "turbo": "turbo",
+        "large-v3": "large-v3",
+        "large-v2": "large-v2",
+        "medium": "medium",
+        "medium.en": "medium.en",
+        "small": "small",
+        "small.en": "small.en",
+        "base": "base",
+        "base.en": "base.en",
+        "tiny": "tiny",
+        "tiny.en": "tiny.en",
         "distil-large-v2": "Systran/faster-whisper-distil-large-v2",
         "distil-large-v3": "Systran/faster-whisper-distil-large-v3",
     }
     return model_map.get(model_name, model_name)
+
+
+def find_audio_speech_start(audio_path, max_scan_sec=5.0):
+    """Detecta o exato timestamp de inicio da voz analisando a energia RMS do audio WAV."""
+    if not audio_path or not os.path.exists(audio_path):
+        return 0.0
+    try:
+        import wave
+        import struct
+
+        with wave.open(audio_path, "rb") as wf:
+            nchannels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            framerate = wf.getframerate()
+            if sampwidth != 2 or framerate <= 0 or nchannels <= 0:
+                return 0.0
+            nframes = min(wf.getnframes(), int(framerate * max_scan_sec))
+            raw = wf.readframes(nframes)
+            count = len(raw) // 2
+            if count <= 0:
+                return 0.0
+            samples = struct.unpack(f"<{count}h", raw)
+
+            chunk_size = int(framerate * 0.01) * nchannels
+            threshold_rms = 250.0
+
+            for i in range(0, len(samples) - chunk_size, chunk_size):
+                chunk = samples[i : i + chunk_size]
+                sq_sum = sum(s * s for s in chunk)
+                rms = (sq_sum / len(chunk)) ** 0.5
+                if rms > threshold_rms:
+                    frame_index = i // nchannels
+                    sec = frame_index / framerate
+                    return max(0.0, sec - 0.02)
+    except Exception as e:
+        print(f"[WARN] Audio speech start detection: {e}", flush=True)
+    return 0.0
 
 
 def format_timestamp(seconds):
@@ -159,11 +195,10 @@ def _word_conf(w):
         return 1.0
 
 
-def collect_words(segments_result):
+def collect_words(segments_result, audio_path=None):
     """Extrai lista de palavras com timestamps de segmentos faster-whisper."""
     words = []
     for seg in segments_result:
-        seg_start = float(getattr(seg, 'start', 0) or 0)
         seg_words = getattr(seg, "words", None) or []
         if seg_words:
             for w in seg_words:
@@ -173,13 +208,12 @@ def collect_words(segments_result):
                 words.append(
                     {
                         "word": t,
-                        "start": seg_start + _word_start(w),
-                        "end": seg_start + _word_end(w),
+                        "start": _word_start(w),
+                        "end": _word_end(w),
                         "conf": round(_word_conf(w), 3),
                     }
                 )
         else:
-            # fallback sem word timestamps
             text = (seg.text or "").strip()
             if not text:
                 continue
@@ -198,7 +232,16 @@ def collect_words(segments_result):
                     }
                 )
 
-    # Post-process word boundaries: ensure word_i.end does not overshoot word_{i+1}.start
+    # Corrigi alinhamento do inicio do audio se Whisper travou primeira palavra em 0.000s
+    if words and audio_path:
+        speech_start = find_audio_speech_start(audio_path)
+        if speech_start > 0.05 and words[0]["start"] < speech_start:
+            print(f"[INFO] Corrigindo inicio do audio: Whisper={words[0]['start']:.3f}s -> RMS_Speech={speech_start:.3f}s", flush=True)
+            dur = words[0]["end"] - words[0]["start"]
+            words[0]["start"] = speech_start
+            words[0]["end"] = speech_start + max(0.15, dur)
+
+    # Post-process word boundaries: garante que word_i.end nao invada a proxima palavra
     for idx in range(len(words) - 1):
         curr = words[idx]
         nxt = words[idx + 1]
@@ -366,11 +409,28 @@ def transcribe(
     print(f"[INFO] Device: {device}, Compute: {compute_type}", flush=True)
     full_model_name = resolve_model_name(model_name)
 
+    try:
+        w_old = os.path.join(output_dir, "whisper_words.json")
+        if os.path.exists(w_old):
+            os.remove(w_old)
+        s_old = os.path.join(output_dir, "whisper_captions.srt")
+        if os.path.exists(s_old):
+            os.remove(s_old)
+    except Exception:
+        pass
+
     progress(10, f"Load {full_model_name}")
     t0 = time.time()
-    model = WhisperModel(
-        full_model_name, device=device, compute_type=compute_type, download_root=None
-    )
+    try:
+        model = WhisperModel(
+            full_model_name, device=device, compute_type=compute_type, download_root=None
+        )
+    except Exception as eModel:
+        print(f"[WARN] Falha ao carregar modelo '{full_model_name}': {eModel}. Tentando fallback...", flush=True)
+        fallback_name = "large-v3" if ("turbo" in str(full_model_name) or "large" in str(full_model_name)) else "small"
+        model = WhisperModel(
+            fallback_name, device=device, compute_type=compute_type, download_root=None
+        )
     print(f"[INFO] Modelo carregado em {time.time() - t0:.1f}s", flush=True)
 
     lang = None if language == "auto" else language
@@ -436,7 +496,7 @@ def transcribe(
         return None
 
     progress(80, "Montando legendas")
-    words = collect_words(raw_segments)
+    words = collect_words(raw_segments, audio_path=audio_path)
     print(f"[INFO] Palavras com timestamp: {len(words)}", flush=True)
 
     segments = split_cues(

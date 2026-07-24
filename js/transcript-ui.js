@@ -97,6 +97,7 @@ var TranscriptUI = (function () {
         '      <button class="pp-btn-subtle" id="btn-empty-verificar">🔍 Verificar dependências</button>' +
         '      <button class="pp-btn-subtle-blue" id="btn-empty-instalar">⚡ Instalar dependências (Python/IA)</button>' +
         '    </div>' +
+        '    <div id="tx-empty-status" class="tx-empty-status" style="display:none;"></div>' +
         '  </div>' +
         '</div>';
       return;

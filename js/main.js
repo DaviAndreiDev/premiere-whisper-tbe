@@ -1124,16 +1124,31 @@ document.getElementById('btn-remove-all-silences').addEventListener('click', fun
 // Transcrever
 // ============================================================
 
+function setEmptyStatus(msg, type) {
+  var el = document.getElementById('tx-empty-status');
+  if (el) {
+    el.style.display = 'block';
+    el.className = 'tx-empty-status' + (type ? ' ' + type : '');
+    el.textContent = msg;
+  }
+}
+
 function installDependencies() {
+  setEmptyStatus('⚡ Instalando dependências (pip install openai-whisper faster-whisper)... Veja o Log.', '');
+  var modal = document.getElementById('log-modal');
+  if (modal) modal.style.display = 'flex';
+
   var req = getNodeRequire();
   if (!req) {
     log('Node.js indisponível para instalação automática.');
+    setEmptyStatus('Erro: Node.js indisponível.', 'error');
     return;
   }
   var cp;
   try { cp = req('child_process'); } catch (eCp) { cp = null; }
   if (!cp) {
     log('Módulo child_process indisponível.');
+    setEmptyStatus('Erro: Módulo child_process indisponível.', 'error');
     return;
   }
   log('=== Instalando Dependências Python / Whisper ===');
@@ -1148,7 +1163,10 @@ function installDependencies() {
 
     child.stdout.on('data', function (data) {
       var txt = String(data).trim();
-      if (txt) log('[pip] ' + txt);
+      if (txt) {
+        log('[pip] ' + txt);
+        setEmptyStatus('Instalando: ' + txt.substring(0, 80), '');
+      }
     });
     child.stderr.on('data', function (data) {
       var txt = String(data).trim();
@@ -1157,13 +1175,16 @@ function installDependencies() {
     child.on('close', function (code) {
       if (code === 0) {
         log('=== Dependências instaladas com SUCESSO! ===');
+        setEmptyStatus('✅ Dependências instaladas com SUCESSO! Você já pode transcrever.', 'success');
       } else {
         log('Pip finalizou com código: ' + code);
+        setEmptyStatus('❌ Erro na instalação (código ' + code + '). Veja o Log.', 'error');
       }
       evalExt(buildEvalCall('verificarDependenciasExt', []), 15000).catch(function () {});
     });
   }).catch(function (e) {
     log('Erro ao instalar dependências: ' + e.message);
+    setEmptyStatus('Erro: ' + e.message, 'error');
   });
 }
 
@@ -1172,17 +1193,34 @@ if (btnInstalarDepsEl) {
   btnInstalarDepsEl.addEventListener('click', installDependencies);
 }
 
-document.getElementById('btn-verificar').addEventListener('click', function () {
+function checkDependenciesWithUI() {
   if (!State.jsxReady) return;
-  log('=== Verificando ===');
+  setEmptyStatus('🔍 Verificando dependências no sistema...', '');
+  var modal = document.getElementById('log-modal');
+  if (modal) modal.style.display = 'flex';
+
+  log('=== Verificando Dependências ===');
   log('Node: ' + (getNodeRequire() ? 'OK' : 'FALHOU'));
   evalExt(buildEvalCall('verificarDependenciasExt', []), 15000).then(function (r) {
     if (!r) return;
-    log('Python: ' + (r.pythonFound ? 'OK (' + r.pythonPath + ')' : 'N/A'));
-    log('Script: ' + (r.scriptFound ? 'OK (' + r.scriptPath + ')' : 'N/A'));
-    log('Modelos: ' + ((r.models || []).join(', ') || 'nenhum'));
-  }).catch(function (e) { log('ERRO: ' + e.message); });
-});
+    log('Python: ' + (r.pythonFound ? 'OK (' + r.pythonPath + ')' : 'NÃO ENCONTRADO'));
+    log('Script: ' + (r.scriptFound ? 'OK (' + r.scriptPath + ')' : 'NÃO ENCONTRADO'));
+    log('Modelos: ' + ((r.models || []).join(', ') || 'nenhum em cache'));
+
+    if (r.pythonFound && r.scriptFound) {
+      setEmptyStatus('✅ Python (' + (r.pythonVersion || 'OK') + ') e Script encontrados. Pronto para transcrever!', 'success');
+    } else if (!r.pythonFound) {
+      setEmptyStatus('⚠️ Python não encontrado. Clique em "Instalar dependências".', 'error');
+    } else if (!r.scriptFound) {
+      setEmptyStatus('⚠️ Script de transcrição não encontrado.', 'error');
+    }
+  }).catch(function (e) {
+    log('ERRO: ' + e.message);
+    setEmptyStatus('Erro ao verificar: ' + e.message, 'error');
+  });
+}
+
+document.getElementById('btn-verificar').addEventListener('click', checkDependenciesWithUI);
 
 document.getElementById('btn-transcrever').addEventListener('click', function () {
   if (State.isTranscribing || !State.jsxReady) return;

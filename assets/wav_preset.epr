@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Preset Version="1">
+    <Format>Waveform</Format>
+    <VideoExportDisabled>1</VideoExportDisabled>
+    <AudioCodec>PCM</AudioCodec>
+    <AudioSampleRate>48000</AudioSampleRate>
+    <AudioChannels>1</AudioChannels>
+    <AudioSampleSize>16</AudioSampleSize>
+</Preset>

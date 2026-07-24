@@ -361,12 +361,25 @@ var TranscriptUI = (function () {
     return out;
   }
 
+  function setSelectedIds(ids) {
+    selected = {};
+    if (Array.isArray(ids)) {
+      var i;
+      for (i = 0; i < ids.length; i++) {
+        if (ids[i]) selected[ids[i]] = true;
+      }
+    }
+    paintSelection();
+    if (onSelectionChange) onSelectionChange(getSelectedIds());
+  }
+
   return {
     init: init,
     render: render,
     setActiveWord: setActiveWord,
     clearSelection: clearSelection,
     getSelectedIds: getSelectedIds,
+    setSelectedIds: setSelectedIds,
     renderSilenceList: renderSilenceList,
     getCheckedSilences: getCheckedSilences,
     formatTime: formatTime

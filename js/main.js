@@ -834,7 +834,12 @@ function applyLocalAfterRipple(cs, ce) {
 /**
  * Executa Ripple Delete ou Lift de uma lista de ranges (via batch instantâneo).
  */
-function rippleDeleteRanges(ranges, label, actionType) {
+function isLinkedSelectionEnabled() {
+  var toggleEl = document.getElementById('toggle-linked-selection');
+  return toggleEl ? !!toggleEl.checked : true;
+}
+
+function executeMultiRangeTimelineCut(ranges, label, actionType) {
   if (!ranges || !ranges.length) {
     log('Nada para processar');
     return Promise.resolve({ totalRemoved: 0, failed: 0, ok: 0, reason: 'empty' });
@@ -978,59 +983,58 @@ function doRippleDeleteSelection() {
 // ponytail: Clean, zero-abstraction lift execution
 function doLiftSelection() {
   log('Ação: Clique em Levantar / Lift');
-  var ranges = resolveSelectedRanges();
-  if (!ranges.length && activeCtxWordId) {
-    State.selectedIds = [activeCtxWordId];
-    ranges = resolveSelectedRanges();
-  }
-  if (!ranges.length) {
-    log('Nenhum item selecionado para levantar');
-    return;
-  }
+  try {
+    var ranges = resolveSelectedRanges();
+    if (!ranges.length && activeCtxWordId) {
+      State.selectedIds = [activeCtxWordId];
+      ranges = resolveSelectedRanges();
+    }
+    if (!ranges.length) {
+      log('Nenhum item selecionado para levantar');
+      return;
+    }
 
-  var minStart = Infinity;
-  var maxEnd = -Infinity;
-  ranges.forEach(function (r) {
-    if (r.start < minStart) minStart = r.start;
-    if (r.end > maxEnd) maxEnd = r.end;
-  });
-
-  var payload = {
-    includeLinkedVideo: isLinkedSelectionEnabled(),
-    audioTracks: [1],
-    videoTracks: isLinkedSelectionEnabled() ? [1] : []
-  };
-  log('In/Out (Lift): ' + minStart.toFixed(3) + 's até ' + maxEnd.toFixed(3) + 's');
-
-  evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
-    .then(function () {
-      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', []), 10000);
-    })
-    .then(function (res) {
-      log('Resultado lift: ' + JSON.stringify(res));
-
-      if (State.doc && !State.doc.edits) State.doc.edits = {};
-      if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
-
-      ranges.forEach(function (rg) {
-        if (rg.kind === 'words' && rg.wordIds && State.doc) {
-          rg.wordIds.forEach(function (wId) {
-            if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
-              State.doc.edits.deletedWordIds.push(wId);
-            }
-          });
-        }
-      });
-
-      State.selectedIds = [];
-      if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
-      refreshTranscriptView();
-      saveDocToProject().catch(function () {});
-      log('Lift concluído!');
-    })
-    .catch(function (err) {
-      log('ERRO no Lift: ' + (err.message || err));
+    var minStart = Infinity;
+    var maxEnd = -Infinity;
+    ranges.forEach(function (r) {
+      if (r.start < minStart) minStart = r.start;
+      if (r.end > maxEnd) maxEnd = r.end;
     });
+
+    log('In/Out (Lift): ' + minStart.toFixed(3) + 's até ' + maxEnd.toFixed(3) + 's');
+
+    evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
+      .then(function () {
+        return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', []), 10000);
+      })
+      .then(function (res) {
+        log('Resultado lift: ' + JSON.stringify(res));
+
+        if (State.doc && !State.doc.edits) State.doc.edits = {};
+        if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
+
+        ranges.forEach(function (rg) {
+          if (rg.kind === 'words' && rg.wordIds && State.doc) {
+            rg.wordIds.forEach(function (wId) {
+              if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
+                State.doc.edits.deletedWordIds.push(wId);
+              }
+            });
+          }
+        });
+
+        State.selectedIds = [];
+        if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
+        refreshTranscriptView();
+        saveDocToProject().catch(function () {});
+        log('Lift (Subir clipe para Track 2) concluído!');
+      })
+      .catch(function (err) {
+        log('ERRO no Lift: ' + (err.message || err));
+      });
+  } catch (eLift) {
+    log('EXCEÇÃO no Lift: ' + (eLift.message || eLift));
+  }
 }
 
 ['btn-delete', 'btn-lift'].forEach(function (id) {

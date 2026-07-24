@@ -1003,7 +1003,7 @@ function doLiftSelection() {
 
   evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
     .then(function () {
-      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', [String(minStart), String(maxEnd), JSON.stringify(payload)]), 10000);
+      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', []), 10000);
     })
     .then(function (res) {
       log('Resultado lift: ' + JSON.stringify(res));

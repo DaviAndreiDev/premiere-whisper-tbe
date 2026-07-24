@@ -1042,29 +1042,25 @@ function executarRippleDeleteSelecaoAtualExt() {
 }
 
 // ponytail: Genuine "Levantar" (Lift): Cuts segment at In/Out and moves clip to Track 2 (A2 / V2)
-function executarLiftSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
+function executarLiftSelecaoAtualExt() {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
 
-        var startSec = parseFloat(startSecStr);
-        var endSec = parseFloat(endSecStr);
-        if (isNaN(startSec) || isNaN(endSec) || endSec <= startSec) return jsonErr('Intervalo invalido');
+        var startSec = seq.getInPoint ? parseFloat(seq.getInPoint()) : 0;
+        var endSec = seq.getOutPoint ? parseFloat(seq.getOutPoint()) : 0;
+        if (isNaN(startSec)) startSec = 0;
+        if (isNaN(endSec)) endSec = 0;
+        if (endSec <= startSec) return jsonErr('Ponto In/Out nao definido na sequencia');
 
         if (typeof app.enableQE === 'function') app.enableQE();
         var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
 
-        var trackPayload = null;
-        if (trackPayloadJson) {
-            try { trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson; } catch (eP) {}
-        }
-        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
-
-        // Guarantee Track 2 exists for Audio (and Video if linked)
+        // Guarantee Track 2 exists for Audio & Video
         if (seq.audioTracks && seq.audioTracks.numTracks < 2) {
             try { if (qeSeq && qeSeq.addTracks) qeSeq.addTracks(0, 0, 1, 0); } catch (eAddA) {}
         }
-        if (includeLinkedVideo && seq.videoTracks && seq.videoTracks.numTracks < 2) {
+        if (seq.videoTracks && seq.videoTracks.numTracks < 2) {
             try { if (qeSeq && qeSeq.addTracks) qeSeq.addTracks(1, 0, 0, 0); } catch (eAddV) {}
         }
 
@@ -1079,7 +1075,7 @@ function executarLiftSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
         }
 
         var movedCount = 0;
-        var slop = 0.1;
+        var slop = 0.15;
 
         function moveClipUp(tracks) {
             if (!tracks || tracks.numTracks < 2) return;
@@ -1115,9 +1111,9 @@ function executarLiftSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
         }
 
         if (seq.audioTracks) moveClipUp(seq.audioTracks);
-        if (includeLinkedVideo && seq.videoTracks) moveClipUp(seq.videoTracks);
+        if (seq.videoTracks) moveClipUp(seq.videoTracks);
 
-        logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount);
+        logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount + ' In=' + startSec.toFixed(3) + ' Out=' + endSec.toFixed(3));
         return jsonOk({ success: true, action: 'lift_moved_to_track_2', moved: movedCount });
     } catch (e) {
         return jsonErr('Erro no lift: ' + (e.message || String(e)));
@@ -1130,10 +1126,17 @@ function executarUndoExt() {
         if (!undoCmdId) undoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Desfazer") : 0;
         if (undoCmdId && undoCmdId > 0) {
             app.executeCommand(undoCmdId);
-            return jsonOk({ success: true });
+            return jsonOk({ success: true, cmdId: undoCmdId });
         }
-    } catch (e) {}
-    return jsonErr('Undo nao disponivel');
+        if (typeof app.enableQE === 'function') app.enableQE();
+        if (typeof qe !== 'undefined' && qe.project && typeof qe.project.undo === 'function') {
+            qe.project.undo();
+            return jsonOk({ success: true, action: 'qe_undo' });
+        }
+        return jsonErr('Undo nao encontrado');
+    } catch (e) {
+        return jsonErr('Erro no undo: ' + (e.message || String(e)));
+    }
 }
 
 function executarRedoExt() {
@@ -1142,10 +1145,17 @@ function executarRedoExt() {
         if (!redoCmdId) redoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Refazer") : 0;
         if (redoCmdId && redoCmdId > 0) {
             app.executeCommand(redoCmdId);
-            return jsonOk({ success: true });
+            return jsonOk({ success: true, cmdId: redoCmdId });
         }
-    } catch (e) {}
-    return jsonErr('Redo nao disponivel');
+        if (typeof app.enableQE === 'function') app.enableQE();
+        if (typeof qe !== 'undefined' && qe.project && typeof qe.project.redo === 'function') {
+            qe.project.redo();
+            return jsonOk({ success: true, action: 'qe_redo' });
+        }
+        return jsonErr('Redo nao encontrado');
+    } catch (e) {
+        return jsonErr('Erro no redo: ' + (e.message || String(e)));
+    }
 }
 
 function diagnosticarTimecodeExt() {

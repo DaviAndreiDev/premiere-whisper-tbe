@@ -1041,17 +1041,25 @@ function executarRippleDeleteSelecaoAtualExt() {
     }
 }
 
+function getSecFromTimeObj(val) {
+    if (val === null || val === undefined) return 0;
+    if (typeof val === 'number') return val;
+    if (typeof val === 'object' && typeof val.seconds !== 'undefined') return parseFloat(val.seconds);
+    if (typeof val === 'string') return parseFloat(val);
+    return 0;
+}
+
 // ponytail: Genuine "Levantar" (Lift): Cuts segment at In/Out and moves clip to Track 2 (A2 / V2)
 function executarLiftSelecaoAtualExt() {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
 
-        var startSec = seq.getInPoint ? parseFloat(seq.getInPoint()) : 0;
-        var endSec = seq.getOutPoint ? parseFloat(seq.getOutPoint()) : 0;
+        var startSec = seq.getInPoint ? getSecFromTimeObj(seq.getInPoint()) : 0;
+        var endSec = seq.getOutPoint ? getSecFromTimeObj(seq.getOutPoint()) : 0;
         if (isNaN(startSec)) startSec = 0;
         if (isNaN(endSec)) endSec = 0;
-        if (endSec <= startSec) return jsonErr('Ponto In/Out nao definido na sequencia');
+        if (endSec <= startSec) return jsonErr('Ponto In/Out nao definido na sequencia (startSec=' + startSec + ', endSec=' + endSec + ')');
 
         if (typeof app.enableQE === 'function') app.enableQE();
         var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
@@ -1204,18 +1212,34 @@ function executarLiftSelecaoAtualExt() {
 
 function executarUndoExt() {
     try {
-        var undoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Undo") : 0;
-        if (!undoCmdId) undoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Desfazer") : 0;
-        if (undoCmdId && undoCmdId > 0) {
-            app.executeCommand(undoCmdId);
-            return jsonOk({ success: true, cmdId: undoCmdId });
-        }
         if (typeof app.enableQE === 'function') app.enableQE();
+
         if (typeof qe !== 'undefined' && qe.project && typeof qe.project.undo === 'function') {
-            qe.project.undo();
-            return jsonOk({ success: true, action: 'qe_undo' });
+            try {
+                qe.project.undo();
+                logExt('executarUndoExt: QE undo executed');
+                return jsonOk({ success: true, action: 'qe_undo' });
+            } catch (eQe) {}
         }
-        return jsonErr('Undo nao encontrado');
+
+        var cmdNames = ["Undo", "Desfazer", "Edit > Undo", "Editar > Desfazer"];
+        for (var i = 0; i < cmdNames.length; i++) {
+            try {
+                var cid = app.findCmdID ? app.findCmdID(cmdNames[i]) : 0;
+                if (cid && cid > 0) {
+                    app.executeCommand(cid);
+                    logExt('executarUndoExt: app.executeCommand(' + cmdNames[i] + ') executed');
+                    return jsonOk({ success: true, action: 'cmd_undo', cmd: cmdNames[i], id: cid });
+                }
+            } catch (eC) {}
+        }
+
+        try {
+            app.executeCommand(16);
+            return jsonOk({ success: true, action: 'cmd_16_undo' });
+        } catch (e16) {}
+
+        return jsonErr('Undo nao disponivel no Premiere');
     } catch (e) {
         return jsonErr('Erro no undo: ' + (e.message || String(e)));
     }
@@ -1223,18 +1247,29 @@ function executarUndoExt() {
 
 function executarRedoExt() {
     try {
-        var redoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Redo") : 0;
-        if (!redoCmdId) redoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Refazer") : 0;
-        if (redoCmdId && redoCmdId > 0) {
-            app.executeCommand(redoCmdId);
-            return jsonOk({ success: true, cmdId: redoCmdId });
-        }
         if (typeof app.enableQE === 'function') app.enableQE();
+
         if (typeof qe !== 'undefined' && qe.project && typeof qe.project.redo === 'function') {
-            qe.project.redo();
-            return jsonOk({ success: true, action: 'qe_redo' });
+            try {
+                qe.project.redo();
+                logExt('executarRedoExt: QE redo executed');
+                return jsonOk({ success: true, action: 'qe_redo' });
+            } catch (eQe) {}
         }
-        return jsonErr('Redo nao encontrado');
+
+        var cmdNames = ["Redo", "Refazer", "Edit > Redo", "Editar > Refazer"];
+        for (var i = 0; i < cmdNames.length; i++) {
+            try {
+                var cid = app.findCmdID ? app.findCmdID(cmdNames[i]) : 0;
+                if (cid && cid > 0) {
+                    app.executeCommand(cid);
+                    logExt('executarRedoExt: app.executeCommand(' + cmdNames[i] + ') executed');
+                    return jsonOk({ success: true, action: 'cmd_redo', cmd: cmdNames[i], id: cid });
+                }
+            } catch (eC) {}
+        }
+
+        return jsonErr('Redo nao disponivel no Premiere');
     } catch (e) {
         return jsonErr('Erro no redo: ' + (e.message || String(e)));
     }

@@ -1000,6 +1000,7 @@ function doLiftSelection() {
     audioTracks: [1],
     videoTracks: isLinkedSelectionEnabled() ? [1] : []
   };
+  log('In/Out (Lift): ' + minStart.toFixed(3) + 's até ' + maxEnd.toFixed(3) + 's');
 
   evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
     .then(function () {

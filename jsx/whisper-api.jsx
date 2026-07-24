@@ -1110,11 +1110,19 @@ function executarLiftSelecaoAtualExt() {
                                 var outP = domClip ? domClip.outPoint : null;
                                 var tStart = domClip ? parseFloat(domClip.start.seconds) : startSec;
 
-                                qeItem.remove();
+                                try { qeItem.remove(); } catch (eRmA) {}
                                 movedCount++;
 
                                 if (pItem && domAudioTarget) {
-                                    domAudioTarget.overwriteClip(pItem, tStart);
+                                    try {
+                                        if (typeof domAudioTarget.overwriteClip === 'function') {
+                                            domAudioTarget.overwriteClip(pItem, tStart);
+                                        } else if (typeof domAudioTarget.insertClip === 'function') {
+                                            domAudioTarget.insertClip(pItem, tStart);
+                                        }
+                                    } catch (eOwA) {
+                                        logExt('domAudioTarget insert error: ' + (eOwA.message || eOwA));
+                                    }
                                     var newClips = domAudioTarget.clips;
                                     if (newClips && newClips.numItems > 0) {
                                         var newClip = newClips[newClips.numItems - 1];
@@ -1154,11 +1162,19 @@ function executarLiftSelecaoAtualExt() {
                                 var outPV = domClipV ? domClipV.outPoint : null;
                                 var tStartV = domClipV ? parseFloat(domClipV.start.seconds) : startSec;
 
-                                qeItemV.remove();
+                                try { qeItemV.remove(); } catch (eRmV) {}
                                 movedCount++;
 
                                 if (pItemV && domVideoTarget) {
-                                    domVideoTarget.overwriteClip(pItemV, tStartV);
+                                    try {
+                                        if (typeof domVideoTarget.overwriteClip === 'function') {
+                                            domVideoTarget.overwriteClip(pItemV, tStartV);
+                                        } else if (typeof domVideoTarget.insertClip === 'function') {
+                                            domVideoTarget.insertClip(pItemV, tStartV);
+                                        }
+                                    } catch (eOwV) {
+                                        logExt('domVideoTarget insert error: ' + (eOwV.message || eOwV));
+                                    }
                                     var newClipsV = domVideoTarget.clips;
                                     if (newClipsV && newClipsV.numItems > 0) {
                                         var newClipV = newClipsV[newClipsV.numItems - 1];

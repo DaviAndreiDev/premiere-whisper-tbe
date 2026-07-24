@@ -1794,11 +1794,14 @@ if (toggleHighlightConfEl) {
 if (window.csInterface && typeof csInterface.registerKeyEventsInterest === 'function') {
   try {
     var keyEvents = [
-      { keyCode: 90, ctrlKey: true },                 // Ctrl+Z
-      { keyCode: 90, ctrlKey: true, shiftKey: true }, // Ctrl+Shift+Z
-      { keyCode: 89, ctrlKey: true },                 // Ctrl+Y
-      { keyCode: 46 },                                // Delete
-      { keyCode: 8 }                                  // Backspace
+      { keyCode: 90, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }, // Ctrl+Z
+      { keyCode: 90, ctrlKey: true, metaKey: false, altKey: false, shiftKey: true },  // Ctrl+Shift+Z
+      { keyCode: 89, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }, // Ctrl+Y
+      { keyCode: 90, ctrlKey: false, metaKey: true, altKey: false, shiftKey: false }, // Cmd+Z (Mac)
+      { keyCode: 90, ctrlKey: false, metaKey: true, altKey: false, shiftKey: true },  // Cmd+Shift+Z (Mac)
+      { keyCode: 89, ctrlKey: false, metaKey: true, altKey: false, shiftKey: false }, // Cmd+Y (Mac)
+      { keyCode: 46, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false },// Delete
+      { keyCode: 8, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }  // Backspace
     ];
     csInterface.registerKeyEventsInterest(JSON.stringify(keyEvents));
   } catch (eKey) {}

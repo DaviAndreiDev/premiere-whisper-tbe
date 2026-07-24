@@ -2069,6 +2069,10 @@ function rippleDeleteRangesExt(rangesJson, paddingMsStr, snapModeStr, trackPaylo
 
 function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
     try {
+        if (typeof app.enableQE === 'function') app.enableQE();
+    } catch (eQe) {}
+
+    try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
 
@@ -2117,13 +2121,10 @@ function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
 
         var qeSeq = null;
         try {
-            if (typeof app.enableQE === 'function') app.enableQE();
             if (typeof qe !== 'undefined' && qe.project) {
                 qeSeq = qe.project.getActiveSequence();
             }
         } catch (eQ) {}
-
-        var fps = getSequenceFps(seq);
 
         ranges.sort(function (a, b) {
             return parseFloat(b.start) - parseFloat(a.start);
@@ -2138,30 +2139,22 @@ function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
             var endSec = parseFloat(r.end);
             var padMs = parseFloat(r.paddingMs || 0);
             var pad = padMs / 1000.0;
-            var snapMode = String(r.snapMode || 'out').toLowerCase();
 
             if (isNaN(startSec) || isNaN(endSec) || endSec <= startSec) continue;
 
-            var cutStart, cutEnd;
-            if (snapMode === 'in') {
-                cutStart = snapSecToFrameInwardStart(Math.max(0, startSec - pad), fps);
-                cutEnd = snapSecToFrameInwardEnd(endSec + pad, fps);
-                if (cutEnd <= cutStart) cutEnd = cutStart + (1.0 / Math.max(fps, 1));
-            } else {
-                cutStart = snapSecToFrame(Math.max(0, startSec - pad), fps);
-                cutEnd = snapSecToFrame(endSec + pad, fps);
-                if (cutEnd <= cutStart) cutEnd = cutStart + (1.0 / Math.max(fps, 1));
-            }
+            var cutStart = Math.max(0, startSec - pad);
+            var cutEnd = endSec + pad;
+            if (cutEnd <= cutStart) cutEnd = cutStart + 0.05;
 
             try {
-                seq.setInPoint(cutStart);
-                seq.setOutPoint(cutEnd);
+                var tIn = new Time(); tIn.seconds = cutStart;
+                var tOut = new Time(); tOut.seconds = cutEnd;
+                seq.setInPoint(tIn);
+                seq.setOutPoint(tOut);
             } catch (eSet) {
                 try {
-                    var tIn = new Time(); tIn.seconds = cutStart;
-                    var tOut = new Time(); tOut.seconds = cutEnd;
-                    seq.setInPoint(tIn);
-                    seq.setOutPoint(tOut);
+                    seq.setInPoint(cutStart);
+                    seq.setOutPoint(cutEnd);
                 } catch (eSet2) {}
             }
 
@@ -2175,14 +2168,7 @@ function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
                     }
                     ok = true;
                 } catch (eOp1) {
-                    try {
-                        var tc0 = secondsToTimecode(cutStart, fps);
-                        var tc1 = secondsToTimecode(cutEnd, fps);
-                        qeSeq.setInPoint(tc0);
-                        qeSeq.setOutPoint(tc1);
-                        if (isLift) qeSeq.lift(); else qeSeq.extract();
-                        ok = true;
-                    } catch (eOp2) {}
+                    logExt('qeSeq error: ' + (eOp1.message || eOp1));
                 }
             }
 
@@ -2200,10 +2186,10 @@ function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
             }
         }
 
-        logExt('executarBatchRangesExt: count=' + ranges.length + ' ok=' + successCount + ' fail=' + failCount + ' mode=' + (isLift ? 'LIFT' : 'RIPPLE'));
-        return jsonOk({ success: successCount > 0, count: ranges.length, ok: successCount, fail: failCount, isLift: isLift });
-    } catch (e) {
-        return jsonErr(e.message || String(e));
+        logExt('executarBatchRangesExt: count=' + ranges.length + ' ok=' + successCount + ' fail=' + failCount);
+        return jsonOk({ success: true, count: ranges.length, ok: successCount, fail: failCount });
+    } catch (eMain) {
+        return jsonErr('Erro no batch: ' + (eMain.message || String(eMain)));
     }
 }
 

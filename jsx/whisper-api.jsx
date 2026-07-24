@@ -1041,65 +1041,111 @@ function executarRippleDeleteSelecaoAtualExt() {
     }
 }
 
-// ponytail: Rock-solid Lift (razor at In/Out + item.remove() or app.executeCommand)
-function executarLiftSelecaoAtualExt() {
+// ponytail: Genuine "Levantar" (Lift): Cuts segment at In/Out and moves clip to Track 2 (A2 / V2)
+function executarLiftSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
 
+        var startSec = parseFloat(startSecStr);
+        var endSec = parseFloat(endSecStr);
+        if (isNaN(startSec) || isNaN(endSec) || endSec <= startSec) return jsonErr('Intervalo invalido');
+
         if (typeof app.enableQE === 'function') app.enableQE();
         var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
 
-        // 1. Try native Premiere menu command Lift first
-        try {
-            var cmds = ["Lift", "Levantar", "Clear In and Out", "Clear"];
-            for (var c = 0; c < cmds.length; c++) {
-                var cmdId = (typeof app.findCmdID === 'function') ? app.findCmdID(cmds[c]) : 0;
-                if (cmdId && cmdId > 0) {
-                    app.executeCommand(cmdId);
-                    return jsonOk({ success: true, action: 'lift_cmd', cmd: cmds[c], id: cmdId });
-                }
-            }
-        } catch (eCmd) {}
+        var trackPayload = null;
+        if (trackPayloadJson) {
+            try { trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson; } catch (eP) {}
+        }
+        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
 
-        // 2. Try QE Track Item Removal (razor at In/Out + remove items in selection range)
+        // Guarantee Track 2 exists for Audio (and Video if linked)
+        if (seq.audioTracks && seq.audioTracks.numTracks < 2) {
+            try { if (qeSeq && qeSeq.addTracks) qeSeq.addTracks(0, 0, 1, 0); } catch (eAddA) {}
+        }
+        if (includeLinkedVideo && seq.videoTracks && seq.videoTracks.numTracks < 2) {
+            try { if (qeSeq && qeSeq.addTracks) qeSeq.addTracks(1, 0, 0, 0); } catch (eAddV) {}
+        }
+
+        var fps = getSequenceFps(seq);
+        var tc0 = secondsToTimecode(startSec, fps);
+        var tc1 = secondsToTimecode(endSec, fps);
+
+        // Razor cuts at start and end
         if (qeSeq) {
-            try {
-                var inSec = seq.getInPoint ? parseFloat(seq.getInPoint()) : 0;
-                var outSec = seq.getOutPoint ? parseFloat(seq.getOutPoint()) : 0;
-                if (isNaN(inSec)) inSec = 0;
-                if (isNaN(outSec)) outSec = 0;
+            try { qeRazorAllAtTimecode(qeSeq, tc0); } catch (eR1) {}
+            try { qeRazorAllAtTimecode(qeSeq, tc1); } catch (eR2) {}
+        }
 
-                if (outSec > inSec) {
-                    var fps = getSequenceFps(seq);
-                    var tc0 = secondsToTimecode(inSec, fps);
-                    var tc1 = secondsToTimecode(outSec, fps);
+        var movedCount = 0;
+        var slop = 0.1;
 
-                    try { qeRazorAllAtTimecode(qeSeq, tc0); } catch (eR1) {}
-                    try { qeRazorAllAtTimecode(qeSeq, tc1); } catch (eR2) {}
+        function moveClipUp(tracks) {
+            if (!tracks || tracks.numTracks < 2) return;
+            var sourceTrack = tracks[0];
+            var targetTrack = tracks[1];
+            var i;
+            for (i = sourceTrack.clips.numItems - 1; i >= 0; i--) {
+                var clip = sourceTrack.clips[i];
+                if (!clip) continue;
+                var cStart = parseFloat(clip.start.seconds);
+                var cEnd = parseFloat(clip.end.seconds);
+                if (cStart >= startSec - slop && cEnd <= endSec + slop) {
+                    var pItem = clip.projectItem;
+                    var inP = clip.inPoint;
+                    var outP = clip.outPoint;
+                    var tStartSec = clip.start.seconds;
 
-                    var removedCount = qeRemoveItemsInRange(qeSeq, inSec, outSec);
-                    return jsonOk({ success: true, action: 'lift_qe_remove', itemsRemoved: removedCount });
+                    clip.remove(true, true);
+                    if (pItem) {
+                        targetTrack.overwriteClip(pItem, tStartSec);
+                        var newClips = targetTrack.clips;
+                        if (newClips && newClips.numItems > 0) {
+                            var newClip = newClips[newClips.numItems - 1];
+                            if (newClip) {
+                                try { if (inP) newClip.inPoint = inP; } catch (eInP) {}
+                                try { if (outP) newClip.outPoint = outP; } catch (eOutP) {}
+                            }
+                        }
+                    }
+                    movedCount++;
                 }
-            } catch (eQeRem) {
-                logExt('Lift QE remove error: ' + (eQeRem.message || eQeRem));
             }
         }
 
-        // 3. Fallback: DOM Item Removal
-        try {
-            var inSec2 = seq.getInPoint ? parseFloat(seq.getInPoint()) : 0;
-            var outSec2 = seq.getOutPoint ? parseFloat(seq.getOutPoint()) : 0;
-            if (outSec2 > inSec2) {
-                var domRemoved = domRemoveItemsInRange(seq, inSec2, outSec2);
-                return jsonOk({ success: true, action: 'lift_dom_remove', count: domRemoved });
-            }
-        } catch (eDom) {}
+        if (seq.audioTracks) moveClipUp(seq.audioTracks);
+        if (includeLinkedVideo && seq.videoTracks) moveClipUp(seq.videoTracks);
 
-        return jsonOk({ success: true, action: 'lift_noop' });
+        logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount);
+        return jsonOk({ success: true, action: 'lift_moved_to_track_2', moved: movedCount });
     } catch (e) {
         return jsonErr('Erro no lift: ' + (e.message || String(e)));
     }
+}
+
+function executarUndoExt() {
+    try {
+        var undoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Undo") : 0;
+        if (!undoCmdId) undoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Desfazer") : 0;
+        if (undoCmdId && undoCmdId > 0) {
+            app.executeCommand(undoCmdId);
+            return jsonOk({ success: true });
+        }
+    } catch (e) {}
+    return jsonErr('Undo nao disponivel');
+}
+
+function executarRedoExt() {
+    try {
+        var redoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Redo") : 0;
+        if (!redoCmdId) redoCmdId = (typeof app.findCmdID === 'function') ? app.findCmdID("Refazer") : 0;
+        if (redoCmdId && redoCmdId > 0) {
+            app.executeCommand(redoCmdId);
+            return jsonOk({ success: true });
+        }
+    } catch (e) {}
+    return jsonErr('Redo nao disponivel');
 }
 
 function diagnosticarTimecodeExt() {

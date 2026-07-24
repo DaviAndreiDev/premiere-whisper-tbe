@@ -499,6 +499,7 @@ function performUndo() {
     if (State.doc.silences) State.silences = State.doc.silences;
     refreshTranscriptView();
     saveDocToProject().catch(function (e) { log('Save undo: ' + e.message); });
+    evalExt(buildEvalCall('executarUndoExt', []), 5000).catch(function () {});
     log('Desfazer (Undo) realizado');
   }
 }
@@ -511,6 +512,7 @@ function performRedo() {
     if (State.doc.silences) State.silences = State.doc.silences;
     refreshTranscriptView();
     saveDocToProject().catch(function (e) { log('Save redo: ' + e.message); });
+    evalExt(buildEvalCall('executarRedoExt', []), 5000).catch(function () {});
     log('Refazer (Redo) realizado');
   }
 }
@@ -993,11 +995,15 @@ function doLiftSelection() {
     if (r.end > maxEnd) maxEnd = r.end;
   });
 
-  log('In/Out: ' + minStart.toFixed(3) + 's até ' + maxEnd.toFixed(3) + 's');
+  var payload = {
+    includeLinkedVideo: isLinkedSelectionEnabled(),
+    audioTracks: [1],
+    videoTracks: isLinkedSelectionEnabled() ? [1] : []
+  };
 
   evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000)
     .then(function () {
-      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', []), 10000);
+      return evalExt(buildEvalCall('executarLiftSelecaoAtualExt', [String(minStart), String(maxEnd), JSON.stringify(payload)]), 10000);
     })
     .then(function (res) {
       log('Resultado lift: ' + JSON.stringify(res));

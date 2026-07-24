@@ -1134,8 +1134,21 @@ function executarLiftSelecaoAtualExt() {
                             if (newClipsA && newClipsA.numItems > 0) {
                                 var newClipA = newClipsA[newClipsA.numItems - 1];
                                 if (newClipA) {
-                                    try { newClipA.inPoint = cutInA; } catch (eInA) {}
-                                    try { newClipA.outPoint = cutOutA; } catch (eOutA) {}
+                                    try {
+                                        var tInA = new Time();
+                                        tInA.seconds = cutInA;
+                                        newClipA.inPoint = tInA;
+                                    } catch (eInA) {}
+                                    try {
+                                        var tOutA = new Time();
+                                        tOutA.seconds = cutOutA;
+                                        newClipA.outPoint = tOutA;
+                                    } catch (eOutA) {}
+                                    try {
+                                        var tEndA = new Time();
+                                        tEndA.seconds = startSec + (endSec - startSec);
+                                        newClipA.end = tEndA;
+                                    } catch (eEndA) {}
                                 }
                             }
                         } catch (eOwA) {
@@ -1198,8 +1211,21 @@ function executarLiftSelecaoAtualExt() {
                             if (newClipsV && newClipsV.numItems > 0) {
                                 var newClipV = newClipsV[newClipsV.numItems - 1];
                                 if (newClipV) {
-                                    try { newClipV.inPoint = cutInV; } catch (eInV) {}
-                                    try { newClipV.outPoint = cutOutV; } catch (eOutV) {}
+                                    try {
+                                        var tInV = new Time();
+                                        tInV.seconds = cutInV;
+                                        newClipV.inPoint = tInV;
+                                    } catch (eInV) {}
+                                    try {
+                                        var tOutV = new Time();
+                                        tOutV.seconds = cutOutV;
+                                        newClipV.outPoint = tOutV;
+                                    } catch (eOutV) {}
+                                    try {
+                                        var tEndV = new Time();
+                                        tEndV.seconds = startSec + (endSec - startSec);
+                                        newClipV.end = tEndV;
+                                    } catch (eEndV) {}
                                 }
                             }
                         } catch (eOwV) {

@@ -192,6 +192,14 @@ def collect_words(segments_result):
                         "conf": 1.0,
                     }
                 )
+
+    # Post-process word boundaries: ensure word_i.end does not overshoot word_{i+1}.start
+    for idx in range(len(words) - 1):
+        curr = words[idx]
+        nxt = words[idx + 1]
+        if curr["end"] > nxt["start"]:
+            curr["end"] = max(curr["start"] + 0.02, nxt["start"])
+
     return words
 
 
@@ -377,7 +385,7 @@ def transcribe(
         beam_size=5,
         word_timestamps=True,
         vad_filter=True,
-        vad_parameters=dict(min_silence_duration_ms=200, speech_pad_ms=200),
+        vad_parameters=dict(min_silence_duration_ms=100, speech_pad_ms=30),
     )
 
     duration = 0.0

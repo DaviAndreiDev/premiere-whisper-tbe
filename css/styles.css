@@ -122,6 +122,10 @@ body {
   color: #ff6b6b;
 }
 
+.pp-icon-lift:hover {
+  color: #f39c12;
+}
+
 .pp-separator {
   width: 1px;
   height: 18px;

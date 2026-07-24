@@ -980,6 +980,48 @@ function setPlayheadExt(secondsStr) {
     }
 }
 
+function setInOutPointsExt(startSecStr, endSecStr) {
+    try {
+        var seq = app.project && app.project.activeSequence;
+        if (!seq) return jsonErr('Nenhuma sequencia ativa');
+        var startSec = parseFloat(startSecStr);
+        var endSec = parseFloat(endSecStr);
+        if (isNaN(startSec) || startSec < 0) startSec = 0;
+        if (isNaN(endSec) || endSec <= startSec) endSec = startSec + 0.05;
+
+        try {
+            seq.setInPoint(startSec);
+        } catch (eIn) {
+            try {
+                var tIn = new Time();
+                tIn.seconds = startSec;
+                seq.setInPoint(tIn);
+            } catch (eIn2) {}
+        }
+
+        try {
+            seq.setOutPoint(endSec);
+        } catch (eOut) {
+            try {
+                var tOut = new Time();
+                tOut.seconds = endSec;
+                seq.setOutPoint(tOut);
+            } catch (eOut2) {}
+        }
+
+        try {
+            var tPos = new Time();
+            tPos.seconds = startSec;
+            seq.setPlayerPosition(tPos.ticks);
+        } catch (ePos) {}
+
+        logExt('setInOutPointsExt: In=' + startSec.toFixed(3) + 's, Out=' + endSec.toFixed(3) + 's');
+        return jsonOk({ success: true, inSec: startSec, outSec: endSec });
+    } catch (e) {
+        return jsonErr(e.message || String(e));
+    }
+}
+
 function diagnosticarTimecodeExt() {
     try {
         var seq = app.project && app.project.activeSequence;
@@ -1856,6 +1898,145 @@ function rippleDeleteRangesExt(rangesJson, paddingMsStr, snapModeStr, trackPaylo
             totalRemoved: totalRemoved,
             results: results
         });
+    } catch (e) {
+        return jsonErr(e.message || String(e));
+    }
+}
+
+function executarBatchRangesExt(rangesJson, actionType, trackPayloadJson) {
+    try {
+        var seq = app.project && app.project.activeSequence;
+        if (!seq) return jsonErr('Nenhuma sequencia ativa');
+
+        var ranges = [];
+        try {
+            ranges = (typeof rangesJson === 'string') ? JSON.parse(rangesJson) : rangesJson;
+        } catch (eR) {
+            return jsonErr('JSON de ranges invalido: ' + (eR.message || eR));
+        }
+
+        if (!ranges || !ranges.length) {
+            return jsonOk({ success: true, count: 0, totalRemoved: 0 });
+        }
+
+        var isLift = (actionType === 'lift');
+        var trackPayload = null;
+        if (trackPayloadJson) {
+            try {
+                trackPayload = (typeof trackPayloadJson === 'string') ? JSON.parse(trackPayloadJson) : trackPayloadJson;
+            } catch (eP) {}
+        }
+
+        var includeLinkedVideo = trackPayload ? !!trackPayload.includeLinkedVideo : false;
+        var targetAudioTracks = (trackPayload && Array.isArray(trackPayload.audioTracks)) ? trackPayload.audioTracks : [1];
+        var targetVideoTracks = (trackPayload && Array.isArray(trackPayload.videoTracks)) ? trackPayload.videoTracks : (includeLinkedVideo ? [1] : []);
+
+        var originalVideoLocks = [];
+        if (seq.videoTracks) {
+            for (var v = 0; v < seq.videoTracks.numTracks; v++) {
+                originalVideoLocks.push(seq.videoTracks[v].locked);
+                var vTrackNum = v + 1;
+                var shouldVUnlocked = includeLinkedVideo && arrayContains(targetVideoTracks, vTrackNum);
+                seq.videoTracks[v].locked = !shouldVUnlocked;
+            }
+        }
+
+        var originalAudioLocks = [];
+        if (seq.audioTracks) {
+            for (var a = 0; a < seq.audioTracks.numTracks; a++) {
+                originalAudioLocks.push(seq.audioTracks[a].locked);
+                var aTrackNum = a + 1;
+                var shouldAUnlocked = arrayContains(targetAudioTracks, aTrackNum);
+                seq.audioTracks[a].locked = !shouldAUnlocked;
+            }
+        }
+
+        var qeSeq = null;
+        try {
+            if (typeof qe !== 'undefined' && qe.project) {
+                qeSeq = qe.project.getActiveSequence();
+            }
+        } catch (eQ) {}
+
+        var fps = getSequenceFps(seq);
+
+        ranges.sort(function (a, b) {
+            return parseFloat(b.start) - parseFloat(a.start);
+        });
+
+        var successCount = 0;
+        var failCount = 0;
+
+        for (var i = 0; i < ranges.length; i++) {
+            var r = ranges[i];
+            var startSec = parseFloat(r.start);
+            var endSec = parseFloat(r.end);
+            var padMs = parseFloat(r.paddingMs || 0);
+            var pad = padMs / 1000.0;
+            var snapMode = String(r.snapMode || 'out').toLowerCase();
+
+            if (isNaN(startSec) || isNaN(endSec) || endSec <= startSec) continue;
+
+            var cutStart, cutEnd;
+            if (snapMode === 'in') {
+                cutStart = snapSecToFrameInwardStart(Math.max(0, startSec - pad), fps);
+                cutEnd = snapSecToFrameInwardEnd(endSec + pad, fps);
+                if (cutEnd <= cutStart) cutEnd = cutStart + (1.0 / Math.max(fps, 1));
+            } else {
+                cutStart = snapSecToFrame(Math.max(0, startSec - pad), fps);
+                cutEnd = snapSecToFrame(endSec + pad, fps);
+                if (cutEnd <= cutStart) cutEnd = cutStart + (1.0 / Math.max(fps, 1));
+            }
+
+            try {
+                seq.setInPoint(cutStart);
+                seq.setOutPoint(cutEnd);
+            } catch (eSet) {
+                try {
+                    var tIn = new Time(); tIn.seconds = cutStart;
+                    var tOut = new Time(); tOut.seconds = cutEnd;
+                    seq.setInPoint(tIn);
+                    seq.setOutPoint(tOut);
+                } catch (eSet2) {}
+            }
+
+            var ok = false;
+            if (qeSeq) {
+                try {
+                    if (isLift) {
+                        qeSeq.lift();
+                    } else {
+                        qeSeq.extract();
+                    }
+                    ok = true;
+                } catch (eOp1) {
+                    try {
+                        var tc0 = secondsToTimecode(cutStart, fps);
+                        var tc1 = secondsToTimecode(cutEnd, fps);
+                        qeSeq.setInPoint(tc0);
+                        qeSeq.setOutPoint(tc1);
+                        if (isLift) qeSeq.lift(); else qeSeq.extract();
+                        ok = true;
+                    } catch (eOp2) {}
+                }
+            }
+
+            if (ok) successCount++; else failCount++;
+        }
+
+        if (seq.videoTracks) {
+            for (var vR = 0; vR < seq.videoTracks.numTracks && vR < originalVideoLocks.length; vR++) {
+                try { seq.videoTracks[vR].locked = originalVideoLocks[vR]; } catch (eR1) {}
+            }
+        }
+        if (seq.audioTracks) {
+            for (var aR = 0; aR < seq.audioTracks.numTracks && aR < originalAudioLocks.length; aR++) {
+                try { seq.audioTracks[aR].locked = originalAudioLocks[aR]; } catch (eR2) {}
+            }
+        }
+
+        logExt('executarBatchRangesExt: count=' + ranges.length + ' ok=' + successCount + ' fail=' + failCount + ' mode=' + (isLift ? 'LIFT' : 'RIPPLE'));
+        return jsonOk({ success: successCount > 0, count: ranges.length, ok: successCount, fail: failCount, isLift: isLift });
     } catch (e) {
         return jsonErr(e.message || String(e));
     }

@@ -707,14 +707,26 @@ document.querySelectorAll('.tab').forEach(function (tab) {
 
 TranscriptUI.init(document.getElementById('transcript-view'), {
   onWordClick: function (w) {
-    if (w.isSilence) {
-      evalExt(buildEvalCall('setPlayheadExt', [String(w.start)]), 5000).catch(function () {});
-      return;
-    }
-    evalExt(buildEvalCall('setPlayheadExt', [String(w.start)]), 5000).catch(function () {});
+    var start = (w && w.start != null) ? w.start : 0;
+    var end = (w && w.end != null) ? w.end : (start + 0.1);
+    evalExt(buildEvalCall('setInOutPointsExt', [String(start), String(end)]), 5000).catch(function () {});
   },
   onSelectionChange: function (ids) {
     State.selectedIds = ids || [];
+    if (ids && ids.length) {
+      var ranges = resolveSelectedRanges();
+      if (ranges && ranges.length) {
+        var minStart = Infinity;
+        var maxEnd = -Infinity;
+        ranges.forEach(function (r) {
+          if (r.start < minStart) minStart = r.start;
+          if (r.end > maxEnd) maxEnd = r.end;
+        });
+        if (minStart !== Infinity && maxEnd !== -Infinity && maxEnd > minStart) {
+          evalExt(buildEvalCall('setInOutPointsExt', [String(minStart), String(maxEnd)]), 5000).catch(function () {});
+        }
+      }
+    }
   },
   onWordEdit: function (id, text) {
     if (!State.doc) return;
@@ -816,11 +828,11 @@ function applyLocalAfterRipple(cs, ce) {
 }
 
 /**
- * Ripple delete de uma lista de ranges (processa do FIM → INÍCIO).
+ * Executa Ripple Delete ou Lift de uma lista de ranges (via batch instantâneo).
  */
-function rippleDeleteRanges(ranges, label) {
+function rippleDeleteRanges(ranges, label, actionType) {
   if (!ranges || !ranges.length) {
-    log('Nada para apagar');
+    log('Nada para processar');
     return Promise.resolve({ totalRemoved: 0, failed: 0, ok: 0, reason: 'empty' });
   }
   if (!State.doc) {
@@ -828,150 +840,94 @@ function rippleDeleteRanges(ranges, label) {
     return Promise.resolve({ totalRemoved: 0, failed: 0, ok: 0, reason: 'no_doc' });
   }
 
+  var action = actionType || 'ripple';
+  var isLift = (action === 'lift');
+  var actionName = isLift ? 'Levantar (Lift)' : 'Apagar (Ripple Delete)';
+
   if (State.undoRedoManager && State.doc) {
     State.undoRedoManager.pushState(State.doc);
   }
 
   var ordered = ranges.slice().sort(function (a, b) { return b.start - a.start; });
   State.internalEdit = true;
-  log((label || 'Ripple') + ': ' + ordered.length + ' range(s)');
+  log((label || actionName) + ': ' + ordered.length + ' range(s)');
 
-  var chain = Promise.resolve({ totalRemoved: 0, failed: 0, ok: 0 });
   var status = document.getElementById('silence-status');
+  if (status) status.textContent = actionName + ': ' + ordered.length + ' item(ns)…';
 
-  ordered.forEach(function (rg, idx) {
-    chain = chain.then(function (acc) {
-      if (!acc) acc = { totalRemoved: 0, failed: 0, ok: 0 };
-      // pad por tipo: silêncio usa config; palavra = 0 (já clamped)
-      var padMs = rg.paddingMs != null ? rg.paddingMs : getSilencePaddingMs();
-      var snapMode = rg.kind === 'words' ? 'in' : 'out';
-      var msg = '[' + (idx + 1) + '/' + ordered.length + '] ' +
-        Number(rg.start).toFixed(3) + '–' + Number(rg.end).toFixed(3) +
-        (rg.label ? ' (' + rg.label + ')' : '') +
-        ' pad=' + padMs + 'ms snap=' + snapMode;
-      log('Ripple ' + msg);
-      if (status) status.textContent = 'Removendo ' + msg + '…';
+  var payload = {
+    includeLinkedVideo: isLinkedSelectionEnabled(),
+    audioTracks: [1],
+    videoTracks: isLinkedSelectionEnabled() ? [1] : []
+  };
 
-      var diagP = Promise.resolve(null);
-      if (idx === 0) {
-        diagP = evalExt(buildEvalCall('diagnoseAtTimeExt', [String(rg.start)]), 8000)
-          .then(function (d) {
-            if (d) {
-              log('  diag @' + d.seconds + 's tc=' + d.timecode +
-                ' fps=' + d.fps + ' hits=' + d.hitCount +
-                (d.hits && d.hits[0] ? ' ex: ' + d.hits[0].kind + d.hits[0].track +
-                  ' ' + Number(d.hits[0].start).toFixed(2) + '–' + Number(d.hits[0].end).toFixed(2) : ''));
-            }
-            return d;
-          })
-          .catch(function (e) {
-            log('  diag falhou: ' + (e && e.message ? e.message : e));
-            return null;
-          });
-      }
-
-      return diagP.then(function () {
-        var fnName = 'rippleDeleteRangeExt';
-        var evalArgs;
-        if (State.trackSelectionManager) {
-          var formatted = State.trackSelectionManager.formatExtendScriptParams(
-            rg.start,
-            rg.end,
-            padMs,
-            snapMode
-          );
-          fnName = formatted.functionName;
-          evalArgs = formatted.args;
-        } else {
-          evalArgs = [
-            String(rg.start),
-            String(rg.end),
-            String(padMs),
-            snapMode
-          ];
-        }
-        return evalExt(
-          buildEvalCall(fnName, evalArgs),
-          90000
-        );
-      }).then(function (r) {
-        if (!r || typeof r !== 'object') {
-          log('  → resposta invalida do JSX');
-          acc.failed++;
-          return acc;
-        }
-        var cs = (r.cutStart != null) ? r.cutStart : rg.start;
-        var ce = (r.cutEnd != null) ? r.cutEnd : rg.end;
-        var rem = r.removed || 0;
-        log('  → removed=' + rem +
-          ' method=' + (r.method || '?') +
-          ' shrunk=' + (r.durBefore != null && r.durAfter != null
-            ? (Number(r.durBefore) - Number(r.durAfter)).toFixed(3) + 's'
-            : '?') +
-          ' tc=' + (r.timecode0 || '') + '..' + (r.timecode1 || '') +
-          (r.notes ? ' | ' + r.notes : '') +
-          (r.warning ? ' | ' + r.warning : ''));
-
-        if (rem > 0 || r.success) {
-          applyLocalAfterRipple(cs, ce);
-          acc.totalRemoved += rem;
-          acc.ok++;
-        } else {
-          acc.failed++;
-        }
-        return acc;
-      }).catch(function (e) {
-        log('  → ERRO: ' + (e && e.message ? e.message : String(e)));
-        acc.failed++;
-        return acc;
-      });
-    });
+  var formattedRanges = ordered.map(function (rg) {
+    var padMs = rg.paddingMs != null ? rg.paddingMs : getSilencePaddingMs();
+    var snapMode = rg.kind === 'words' ? 'in' : 'out';
+    return {
+      start: rg.start,
+      end: rg.end,
+      paddingMs: padMs,
+      snapMode: snapMode
+    };
   });
 
-  return chain
-    .then(function (acc) {
-      if (!acc) acc = { totalRemoved: 0, failed: 0, ok: 0 };
-      try {
-        State.selectedIds = [];
-        if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
-        refreshTranscriptView();
-      } catch (eUi) {
-        log('UI refresh: ' + (eUi.message || eUi));
+  return evalExt(buildEvalCall('executarBatchRangesExt', [
+    JSON.stringify(formattedRanges),
+    action,
+    JSON.stringify(payload)
+  ]), 60000).then(function (res) {
+    State.internalEdit = false;
+
+    if (res && res.error) {
+      log('ERRO no corte batch: ' + res.error);
+      if (status) status.textContent = 'Erro: ' + res.error;
+      return { totalRemoved: 0, failed: ordered.length, ok: 0, error: res.error };
+    }
+
+    var okCount = (res && res.ok != null) ? res.ok : ordered.length;
+    var failCount = (res && res.fail != null) ? res.fail : 0;
+
+    ordered.forEach(function (rg) {
+      if (rg.kind === 'words' && rg.wordIds) {
+        rg.wordIds.forEach(function (wId) {
+          TranscriptCore.setTextOverride(State.doc, wId, '[removido]');
+        });
+      } else {
+        applyLocalAfterRipple(rg.start, rg.end);
       }
-      return saveDocToProject()
-        .catch(function (eSave) {
-          log('Save pos-ripple: ' + (eSave && eSave.message ? eSave.message : eSave));
-        })
-        .then(function () { return acc; });
-    })
-    .then(function (acc) {
-      if (!acc) acc = { totalRemoved: 0, failed: 0, ok: 0 };
-      return evalExt(buildEvalCall('getSequenceFingerprintExt', []), 10000)
-        .then(function (fp) {
-          if (fp && typeof fp === 'object') {
-            State.lastFingerprint = fp.fingerprint || '';
-            State.lastDuration = fp.duration || 0;
-          }
-          return acc;
-        })
-        .catch(function () { return acc; });
-    })
-    .then(function (acc) {
-      State.internalEdit = false;
-      if (!acc) acc = { totalRemoved: 0, failed: 0, ok: 0 };
-      var summary = 'Ripple: ok=' + acc.ok + ' falhas=' + acc.failed +
-        ' removed≈' + acc.totalRemoved;
-      log(summary);
-      if (status) status.textContent = summary + (acc.ok ? '. Reanalise VU se precisar.' : '. Veja o Log (tc/diag).');
-      return acc;
-    })
-    .catch(function (e) {
-      State.internalEdit = false;
-      var em = (e && e.message) ? e.message : String(e);
-      log('ERRO ripple batch: ' + em);
-      if (status) status.textContent = 'Erro: ' + em;
-      return { totalRemoved: 0, failed: 1, ok: 0, error: em };
     });
+
+    try {
+      State.selectedIds = [];
+      if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();
+      refreshTranscriptView();
+    } catch (eUi) {
+      log('UI refresh: ' + (eUi.message || eUi));
+    }
+
+    saveDocToProject().catch(function (eSave) {
+      log('Save pos-cut: ' + (eSave && eSave.message ? eSave.message : eSave));
+    });
+
+    evalExt(buildEvalCall('getSequenceFingerprintExt', []), 10000).then(function (fp) {
+      if (fp && typeof fp === 'object') {
+        State.lastFingerprint = fp.fingerprint || '';
+        State.lastDuration = fp.duration || 0;
+      }
+    }).catch(function () {});
+
+    var summary = actionName + ': ok=' + okCount + ' falhas=' + failCount;
+    log(summary);
+    if (status) status.textContent = summary;
+    return { totalRemoved: okCount, failed: failCount, ok: okCount };
+  }).catch(function (e) {
+    State.internalEdit = false;
+    var em = (e && e.message) ? e.message : String(e);
+    log('ERRO batch: ' + em);
+    if (status) status.textContent = 'Erro: ' + em;
+    return { totalRemoved: 0, failed: ordered.length, ok: 0, error: em };
+  });
 }
 
 function doRippleDeleteSelection() {
@@ -980,15 +936,33 @@ function doRippleDeleteSelection() {
     log('Nada selecionado para apagar (selecione palavras ou badges ⏸ de silêncio)');
     return;
   }
-  rippleDeleteRanges(ranges, 'Seleção');
+  rippleDeleteRanges(ranges, 'Seleção (Ripple Delete)', 'ripple');
+}
+
+function doLiftSelection() {
+  var ranges = resolveSelectedRanges();
+  if (!ranges.length) {
+    log('Nada selecionado para levantar (selecione palavras ou badges ⏸ de silêncio)');
+    return;
+  }
+  rippleDeleteRanges(ranges, 'Seleção (Lift)', 'lift');
 }
 
 document.getElementById('btn-delete').addEventListener('click', doRippleDeleteSelection);
 
+var btnLiftEl = document.getElementById('btn-lift');
+if (btnLiftEl) {
+  btnLiftEl.addEventListener('click', doLiftSelection);
+}
+
 document.getElementById('transcript-view').addEventListener('keydown', function (ev) {
   if (ev.key === 'Delete' || ev.key === 'Backspace') {
     ev.preventDefault();
-    doRippleDeleteSelection();
+    if (ev.shiftKey) {
+      doLiftSelection();
+    } else {
+      doRippleDeleteSelection();
+    }
   }
 });
 
@@ -1109,9 +1083,8 @@ document.getElementById('btn-remove-all-silences').addEventListener('click', fun
       kind: 'silence'
     };
   });
-  rippleDeleteRanges(ranges, 'AUTO silêncios').then(function (acc) {
+  rippleDeleteRanges(ranges, 'AUTO silêncios', 'ripple').then(function (acc) {
     if (acc && acc.ok > 0) {
-      // limpa lista residual se tudo foi
       if (!State.silences.length) {
         var st = document.getElementById('silence-status');
         if (st) st.textContent = 'Todos os silêncios processados. Timeline enxugada.';
@@ -1119,6 +1092,54 @@ document.getElementById('btn-remove-all-silences').addEventListener('click', fun
     }
   });
 });
+
+var btnLiftSilencesEl = document.getElementById('btn-lift-silences');
+if (btnLiftSilencesEl) {
+  btnLiftSilencesEl.addEventListener('click', function () {
+    var ranges = TranscriptUI.getCheckedSilences(document.getElementById('silence-list'));
+    if (!ranges.length) {
+      ranges = resolveSelectedRanges().filter(function (r) {
+        return r.label && String(r.label).indexOf('silêncio') >= 0;
+      });
+    }
+    if (!ranges.length) {
+      log('Nenhum silêncio marcado para levantar');
+      var st = document.getElementById('silence-status');
+      if (st) st.textContent = 'Marque os checkboxes na lista (ou use Levantar TODOS).';
+      return;
+    }
+    if (!State.doc) return;
+    rippleDeleteRanges(ranges.map(function (r) {
+      return {
+        start: r.start,
+        end: r.end,
+        label: r.label || 'silêncio',
+        paddingMs: getSilencePaddingMs(),
+        kind: 'silence'
+      };
+    }), 'Levantar silêncios selecionados', 'lift');
+  });
+}
+
+var btnLiftAllSilencesEl = document.getElementById('btn-lift-all-silences');
+if (btnLiftAllSilencesEl) {
+  btnLiftAllSilencesEl.addEventListener('click', function () {
+    if (!State.silences || !State.silences.length) {
+      log('Nenhum silêncio VU na lista');
+      return;
+    }
+    var ranges = State.silences.map(function (s) {
+      return {
+        start: s.start,
+        end: s.end,
+        label: 'sil ' + (s.duration || 0).toFixed(2) + 's',
+        paddingMs: getSilencePaddingMs(),
+        kind: 'silence'
+      };
+    });
+    rippleDeleteRanges(ranges, 'Levantar TODOS os silêncios', 'lift');
+  });
+}
 
 // ============================================================
 // Transcrever

@@ -1022,10 +1022,13 @@ function setInOutPointsExt(startSecStr, endSecStr) {
     }
 }
 
-function executarRippleDeleteSelecaoAtualExt(trackPayloadJson) {
+function executarRippleDeleteSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
+
+        var startSec = parseFloat(startSecStr);
+        var endSec = parseFloat(endSecStr);
 
         var trackPayload = null;
         if (trackPayloadJson) {
@@ -1056,11 +1059,27 @@ function executarRippleDeleteSelecaoAtualExt(trackPayloadJson) {
             }
         }
 
+        if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
+            try { seq.setInPoint(startSec); } catch (e1) {
+                try { var t1 = new Time(); t1.seconds = startSec; seq.setInPoint(t1); } catch (e2) {}
+            }
+            try { seq.setOutPoint(endSec); } catch (e3) {
+                try { var t2 = new Time(); t2.seconds = endSec; seq.setOutPoint(t2); } catch (e4) {}
+            }
+        }
+
         var ok = false;
         try {
-            if (typeof app.enableQE === 'function') app.enableQE();
+            app.enableQE();
             var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
             if (qeSeq) {
+                if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
+                    var fps = getSequenceFps(seq);
+                    var tc0 = secondsToTimecode(startSec, fps);
+                    var tc1 = secondsToTimecode(endSec, fps);
+                    try { qeSeq.setInPoint(tc0); } catch (eTc1) {}
+                    try { qeSeq.setOutPoint(tc1); } catch (eTc2) {}
+                }
                 qeSeq.extract();
                 ok = true;
             }
@@ -1085,10 +1104,13 @@ function executarRippleDeleteSelecaoAtualExt(trackPayloadJson) {
     }
 }
 
-function executarLiftSelecaoAtualExt(trackPayloadJson) {
+function executarLiftSelecaoAtualExt(startSecStr, endSecStr, trackPayloadJson) {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
+
+        var startSec = parseFloat(startSecStr);
+        var endSec = parseFloat(endSecStr);
 
         var trackPayload = null;
         if (trackPayloadJson) {
@@ -1119,11 +1141,27 @@ function executarLiftSelecaoAtualExt(trackPayloadJson) {
             }
         }
 
+        if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
+            try { seq.setInPoint(startSec); } catch (e1) {
+                try { var t1 = new Time(); t1.seconds = startSec; seq.setInPoint(t1); } catch (e2) {}
+            }
+            try { seq.setOutPoint(endSec); } catch (e3) {
+                try { var t2 = new Time(); t2.seconds = endSec; seq.setOutPoint(t2); } catch (e4) {}
+            }
+        }
+
         var ok = false;
         try {
-            if (typeof app.enableQE === 'function') app.enableQE();
+            app.enableQE();
             var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
             if (qeSeq) {
+                if (!isNaN(startSec) && !isNaN(endSec) && endSec > startSec) {
+                    var fps = getSequenceFps(seq);
+                    var tc0 = secondsToTimecode(startSec, fps);
+                    var tc1 = secondsToTimecode(endSec, fps);
+                    try { qeSeq.setInPoint(tc0); } catch (eTc1) {}
+                    try { qeSeq.setOutPoint(tc1); } catch (eTc2) {}
+                }
                 qeSeq.lift();
                 ok = true;
             }

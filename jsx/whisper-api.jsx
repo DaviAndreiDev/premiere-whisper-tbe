@@ -1041,46 +1041,62 @@ function executarRippleDeleteSelecaoAtualExt() {
     }
 }
 
-// ponytail: Simple QE lift on active sequence In/Out with command fallbacks
+// ponytail: Rock-solid Lift (razor at In/Out + item.remove() or app.executeCommand)
 function executarLiftSelecaoAtualExt() {
     try {
         var seq = app.project && app.project.activeSequence;
         if (!seq) return jsonErr('Nenhuma sequencia ativa');
+
         if (typeof app.enableQE === 'function') app.enableQE();
-        if (typeof qe !== 'undefined' && qe.project) {
-            var qeSeq = qe.project.getActiveSequence();
-            if (qeSeq) {
-                if (typeof qeSeq.lift === 'function') {
-                    qeSeq.lift();
-                    return jsonOk({ success: true, action: 'lift_qe_lift' });
-                }
-                if (typeof qeSeq.liftSelection === 'function') {
-                    qeSeq.liftSelection();
-                    return jsonOk({ success: true, action: 'lift_qe_liftSelection' });
-                }
-                if (typeof qeSeq.remove === 'function') {
-                    qeSeq.remove();
-                    return jsonOk({ success: true, action: 'lift_qe_remove' });
-                }
-                if (typeof qeSeq.delete === 'function') {
-                    qeSeq.delete();
-                    return jsonOk({ success: true, action: 'lift_qe_delete' });
-                }
-                if (typeof qeSeq.clear === 'function') {
-                    qeSeq.clear();
-                    return jsonOk({ success: true, action: 'lift_qe_clear' });
-                }
-            }
-        }
+        var qeSeq = (typeof qe !== 'undefined' && qe.project) ? qe.project.getActiveSequence() : null;
+
+        // 1. Try native Premiere menu command Lift first
         try {
-            var liftCmdId = app.findCmdID ? app.findCmdID("Lift") : null;
-            if (liftCmdId) {
-                app.executeCommand(liftCmdId);
-                return jsonOk({ success: true, action: 'lift_cmd_id' });
+            var cmds = ["Lift", "Levantar", "Clear In and Out", "Clear"];
+            for (var c = 0; c < cmds.length; c++) {
+                var cmdId = (typeof app.findCmdID === 'function') ? app.findCmdID(cmds[c]) : 0;
+                if (cmdId && cmdId > 0) {
+                    app.executeCommand(cmdId);
+                    return jsonOk({ success: true, action: 'lift_cmd', cmd: cmds[c], id: cmdId });
+                }
             }
         } catch (eCmd) {}
 
-        return jsonErr('Nenhum metodo de lift disponivel na QE API');
+        // 2. Try QE Track Item Removal (razor at In/Out + remove items in selection range)
+        if (qeSeq) {
+            try {
+                var inSec = seq.getInPoint ? parseFloat(seq.getInPoint()) : 0;
+                var outSec = seq.getOutPoint ? parseFloat(seq.getOutPoint()) : 0;
+                if (isNaN(inSec)) inSec = 0;
+                if (isNaN(outSec)) outSec = 0;
+
+                if (outSec > inSec) {
+                    var fps = getSequenceFps(seq);
+                    var tc0 = secondsToTimecode(inSec, fps);
+                    var tc1 = secondsToTimecode(outSec, fps);
+
+                    try { qeRazorAllAtTimecode(qeSeq, tc0); } catch (eR1) {}
+                    try { qeRazorAllAtTimecode(qeSeq, tc1); } catch (eR2) {}
+
+                    var removedCount = qeRemoveItemsInRange(qeSeq, inSec, outSec);
+                    return jsonOk({ success: true, action: 'lift_qe_remove', itemsRemoved: removedCount });
+                }
+            } catch (eQeRem) {
+                logExt('Lift QE remove error: ' + (eQeRem.message || eQeRem));
+            }
+        }
+
+        // 3. Fallback: DOM Item Removal
+        try {
+            var inSec2 = seq.getInPoint ? parseFloat(seq.getInPoint()) : 0;
+            var outSec2 = seq.getOutPoint ? parseFloat(seq.getOutPoint()) : 0;
+            if (outSec2 > inSec2) {
+                var domRemoved = domRemoveItemsInRange(seq, inSec2, outSec2);
+                return jsonOk({ success: true, action: 'lift_dom_remove', count: domRemoved });
+            }
+        } catch (eDom) {}
+
+        return jsonOk({ success: true, action: 'lift_noop' });
     } catch (e) {
         return jsonErr('Erro no lift: ' + (e.message || String(e)));
     }

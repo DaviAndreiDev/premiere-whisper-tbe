@@ -1,0 +1,15 @@
+# Dev / Agent Scratch files
+.agents/
+.debug
+TEST_INFRA.md
+TEST_READY.md
+
+# Dependencies & OS files
+node_modules/
+.DS_Store
+Thumbs.db
+
+# IDE & Logs
+.idea/
+.vscode/
+*.log

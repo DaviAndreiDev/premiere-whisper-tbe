@@ -1,96 +1,94 @@
-# 🎬 Premiere Whisper TBE (Text-Based Editing que Funciona)
+# Premiere Whisper TBE (Text-Based Editing)
 
-> **Porque se dependesse da Adobe, a gente ainda estaria cortando vídeo no machado.**
+Extensão CEP para o Adobe Premiere Pro que substitui o painel nativo de Texto por uma edição baseada em texto que realmente funciona, não trava o Premiere e executa o ripple delete com precisão.
 
-Uma extensão CEP para o **Adobe Premiere Pro** que substitui o doloroso painel nativo de Texto por uma edição baseada em texto que **realmente funciona, não trava o Premiere e faz o ripple delete no lugar certo**.
-
-Usamos o **OpenAI Whisper** rodando localmente no seu computador para transcrever o áudio com precisão cirúrgica, sincronizar timestamps palavra por palavra e permitir que você edite seu vídeo simplesmente apagando texto.
+Utiliza o OpenAI Whisper rodando localmente no computador para transcrever áudio com precisão, sincronizar timestamps palavra por palavra e permitir a edição de vídeo apagando o texto transcrito.
 
 ---
 
-## 🚀 Por que essa extensão existe?
+## Por que essa extensão existe?
 
-Se você já tentou usar o *Text-Based Editing* nativo do Premiere Pro, sabe a experiência:
-- ⏳ Transcrição que demora uma eternidade ou simplesmente congela em 99%;
-- 🎯 Playhead caindo no lugar errado na hora de selecionar a palavra;
-- 💥 Cortes que comem o começo da palavra seguinte ou deixam restos indesejados;
-- 🔒 Dependência de nuvem, servidor caindo ou limites arbitrários.
+O painel de Text-Based Editing nativo do Premiere Pro possui problemas recorrentes:
+- Transcrição lenta que frequentemente trava em porcentagens finais;
+- Playhead direcionado a posições incorretas ao selecionar palavras;
+- Cortes imprecisos que cortam o início de palavras adjacentes;
+- Dependência desnecessária de conexões de nuvem e servidores instáveis.
 
-Essa extensão resolve tudo isso de forma **local, rápida e determinística**.
-
----
-
-## ✨ Funcionalidades (Fase 2 Complete)
-
-### 🎙️ 1. Transcrição Local com Whisper
-- Transcreve direto no seu PC via script Python + Whisper (suporta modelos `tiny`, `base`, `small`, `medium`).
-- Totalmente offline, sem custos por minuto e sem enviar seu projeto pra servidores da Adobe.
-
-### ✂️ 2. Edição Baseada em Texto (Ripple Delete)
-- Clique na palavra → o playhead vai **exatamente** para o tempo da palavra na timeline.
-- Selecione um trecho e aperte `Del` (ou clique em Apagar) → **Ripple Delete instantâneo** na timeline do Premiere.
-- Suporte a **Trilhas Vinculadas (A1 + V1 / B-roll)** para cortar vídeo e áudio juntos sem desincronizar.
-
-### 🧠 3. Detecção e Remoção em Lote de Hesitações ("Fillers")
-- Identifica automaticamente vícios de linguagem (*"éé"*, *"tipo"*, *"né"*, *"hum"*, *"ah"*).
-- Permite apagar **todos os vícios em 1 clique** via corte ordenado na timeline.
-
-### 🔇 4. Remoção de Silêncios por VU / RMS
-- Escaneia o áudio real e encontra pausas quietas abaixo de um limiar de dB configurável.
-- Apague silêncios individualmente ou todos de uma vez.
-
-### ↩️ 5. Undo / Redo Integrado
-- Pilha de Desfazer (`Ctrl+Z`) e Refazer (`Ctrl+Y`) diretamente no painel para restaurar texto e timestamps sincronizados com o estado da timeline.
-
-### 🔍 6. Destaque de Baixa Confiança (Low Confidence)
-- Sinaliza visualmente palavras com score de confiança da IA abaixo do limiar (ex: `< 0.7`) para rápida revisão humana.
-
-### 🔄 7. Transcrição Incremental
-- Transcreve apenas trechos novos ou lacunas da timeline sem precisar reprocessar a sequência inteira do zero.
-
-### 📁 8. Persistência Inteligente por Projeto
-- Salva o JSON de transcrição isolado por projeto e sequência (`NomeDoProjeto_NomeDaSequencia.json`).
-- Ao alternar entre projetos no Premiere, o painel troca automaticamente a transcrição ou limpa a UI se for um projeto novo.
+Esta extensão resolve estes problemas operando de forma totalmente local, rápida e determinística.
 
 ---
 
-## 🛠️ Como Instalar
+## Funcionalidades
+
+### 1. Transcrição Local com Whisper
+- Processamento local via Python e OpenAI Whisper (suporte aos modelos `tiny`, `base`, `small` e `medium`).
+- Operação offline, sem limites de minutos ou upload de arquivos para servidores externos.
+
+### 2. Edição Baseada em Texto (Ripple Delete)
+- O clique em qualquer palavra posiciona o playhead exatamente no timestamp correspondente na timeline.
+- A seleção de trechos com `Del` executa o Ripple Delete instantâneo na timeline do Premiere.
+- Opção configurável para seleção de trilhas vinculadas (A1 + V1 / B-roll), garantindo que vídeo e áudio sejam cortados em conjunto.
+
+### 3. Detecção e Remoção de Hesitações em Lote (Fillers)
+- Identificação automática de vícios de linguagem (*"éé"*, *"tipo"*, *"né"*, *"hum"*, *"ah"*).
+- Remoção em lote de todos os vícios detectados em uma única ação na timeline.
+
+### 4. Remoção de Silêncios por VU / RMS
+- Análise de áudio para identificação de pausas silenciosas abaixo de um limiar de dB configurável.
+- Remoção individual ou em lote das pausas detectadas.
+
+### 5. Histórico de Desfazer/Refazer (Undo / Redo)
+- Suporte a `Ctrl+Z` e `Ctrl+Y` diretamente no painel da extensão para restaurar o estado do texto e dos timestamps sincronizados.
+
+### 6. Destaque Visual de Baixa Confiança (Low Confidence)
+- Sinalização visual de palavras com pontuação de confiança da IA abaixo de um limiar ajustável (ex: < 0.7).
+
+### 7. Transcrição Incremental
+- Capacidade de transcrever apenas trechos novos ou lacunas da timeline sem reprocessar a sequência inteira.
+
+### 8. Persistência Isolada por Projeto
+- Armazenamento automático da transcrição estruturado por projeto e sequência (`NomeDoProjeto_NomeDaSequencia.json`).
+- Troca automática de contexto e transcrição ao alternar entre diferentes projetos no Premiere Pro.
+
+---
+
+## Instalação
 
 ### Pré-requisitos
-1. **Adobe Premiere Pro** (versão 2021+ recomendada)
-2. **Python 3.8+** instalado no sistema com o pacote `openai-whisper` e `ffmpeg`:
+1. Adobe Premiere Pro (versão 2021 ou superior).
+2. Python 3.8+ instalado com o pacote `openai-whisper` e `ffmpeg`:
    ```bash
    pip install openai-whisper
    ```
-3. Ativar o modo de depuração de extensões CEP no Windows (PlayerDebugMode = 1).
+3. Modo de depuração de extensões CEP ativo no Windows (`PlayerDebugMode = 1`).
 
-### Instalação Rápida via PowerShell
-Abra o PowerShell na pasta da extensão e execute:
+### Procedimento de Instalação
+Abra o PowerShell no diretório do projeto e execute:
 ```powershell
 .\install.ps1
 ```
-Isso copiará a extensão para o diretório de CEP da Adobe (`%APPDATA%\Adobe\CEP\extensions\com.whisper.captions`).
+O script copiará os arquivos para o diretório de extensões CEP do Premiere (`%APPDATA%\Adobe\CEP\extensions\com.whisper.captions`).
 
-Depois, feche e reabra o Premiere Pro. A extensão estará disponível em:
+Reinicie o Premiere Pro e acesse a extensão em:
 `Janela > Extensões > Whisper Captions`.
 
 ---
 
-## 🤝 Contribuição
+## Contribuição
 
-> 💡 **Nota aos Contribuidores:**
-> Usa software Adobe da maneira mais moral possível (você sabe qual 😉) e também sabe escrever código? Contribua com o projeto!
+> Nota aos contribuidores:
+> Usa software Adobe da maneira mais moral possível (você sabe qual) e também sabe escrever código? Contribua com o projeto!
 
-Pull requests, correções de bugs, melhorias de UI e novos recursos são super bem-vindos.
+Pull requests, correções de bugs e melhorias são bem-vindos.
 
-1. Faça um Fork do projeto
-2. Crie sua branch (`git checkout -b feature/minha-feature`)
-3. Commit suas mudanças (`git commit -m '[vX.Y.Z] Adiciona minha feature'`)
-4. Push para a branch (`git push origin feature/minha-feature`)
-5. Abra um Pull Request!
+1. Faça o fork do repositório
+2. Crie uma branch para sua alteração (`git checkout -b feature/minha-alteracao`)
+3. Faça o commit das alterações (`git commit -m '[vX.Y.Z] Descrição da mudança'`)
+4. Envie para o repositório remoto (`git push origin feature/minha-alteracao`)
+5. Abra um Pull Request
 
 ---
 
-## 📜 Licença
+## Licença
 
-MIT License. Livre para usar, modificar e distribuir. F*** Adobe! 🚀
+MIT License.

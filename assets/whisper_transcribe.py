@@ -241,12 +241,22 @@ def collect_words(segments_result, audio_path=None):
             words[0]["start"] = speech_start
             words[0]["end"] = speech_start + max(0.15, dur)
 
-    # Post-process word boundaries: garante que word_i.end nao invada a proxima palavra
-    for idx in range(len(words) - 1):
+    # Post-process word boundaries:
+    # 1. Se a lacuna entre palavras consecutivas for pequena (<= 160ms), conecta o fim ao inicio da proxima
+    # 2. Adiciona 40ms de decaimento vocal natural no fim das palavras para nao cortar a cauda da voz
+    for idx in range(len(words)):
         curr = words[idx]
-        nxt = words[idx + 1]
-        if curr["end"] > nxt["start"]:
-            curr["end"] = max(curr["start"] + 0.02, nxt["start"])
+        if idx < len(words) - 1:
+            nxt = words[idx + 1]
+            gap = nxt["start"] - curr["end"]
+            if 0 <= gap <= 0.16:
+                curr["end"] = nxt["start"]
+            elif gap > 0.16:
+                curr["end"] = min(curr["end"] + 0.04, nxt["start"])
+            elif curr["end"] > nxt["start"]:
+                curr["end"] = max(curr["start"] + 0.02, nxt["start"])
+        else:
+            curr["end"] = curr["end"] + 0.04
 
     return words
 

@@ -492,29 +492,31 @@ function updateUndoRedoUI() {
 }
 
 function performUndo() {
-  if (!State.undoRedoManager || !State.undoRedoManager.canUndo() || !State.doc) return;
-  var newDoc = State.undoRedoManager.undo(State.doc);
-  if (newDoc) {
-    State.doc = newDoc;
-    if (State.doc.silences) State.silences = State.doc.silences;
-    refreshTranscriptView();
-    saveDocToProject().catch(function (e) { log('Save undo: ' + e.message); });
-    evalExt(buildEvalCall('executarUndoExt', []), 5000).catch(function () {});
-    log('Desfazer (Undo) realizado');
+  if (State.undoRedoManager && State.undoRedoManager.canUndo() && State.doc) {
+    var newDoc = State.undoRedoManager.undo(State.doc);
+    if (newDoc) {
+      State.doc = newDoc;
+      if (State.doc.silences) State.silences = State.doc.silences;
+      refreshTranscriptView();
+      saveDocToProject().catch(function (e) { log('Save undo: ' + e.message); });
+    }
   }
+  evalExt(buildEvalCall('executarUndoExt', []), 5000).catch(function () {});
+  log('Desfazer (Undo) realizado');
 }
 
 function performRedo() {
-  if (!State.undoRedoManager || !State.undoRedoManager.canRedo() || !State.doc) return;
-  var newDoc = State.undoRedoManager.redo(State.doc);
-  if (newDoc) {
-    State.doc = newDoc;
-    if (State.doc.silences) State.silences = State.doc.silences;
-    refreshTranscriptView();
-    saveDocToProject().catch(function (e) { log('Save redo: ' + e.message); });
-    evalExt(buildEvalCall('executarRedoExt', []), 5000).catch(function () {});
-    log('Refazer (Redo) realizado');
+  if (State.undoRedoManager && State.undoRedoManager.canRedo() && State.doc) {
+    var newDoc = State.undoRedoManager.redo(State.doc);
+    if (newDoc) {
+      State.doc = newDoc;
+      if (State.doc.silences) State.silences = State.doc.silences;
+      refreshTranscriptView();
+      saveDocToProject().catch(function (e) { log('Save redo: ' + e.message); });
+    }
   }
+  evalExt(buildEvalCall('executarRedoExt', []), 5000).catch(function () {});
+  log('Refazer (Redo) realizado');
 }
 
 function refreshTranscriptView() {
@@ -1009,19 +1011,6 @@ function doLiftSelection() {
       })
       .then(function (res) {
         log('Resultado lift: ' + JSON.stringify(res));
-
-        if (State.doc && !State.doc.edits) State.doc.edits = {};
-        if (State.doc && !State.doc.edits.deletedWordIds) State.doc.edits.deletedWordIds = [];
-
-        ranges.forEach(function (rg) {
-          if (rg.kind === 'words' && rg.wordIds && State.doc) {
-            rg.wordIds.forEach(function (wId) {
-              if (State.doc.edits.deletedWordIds.indexOf(wId) === -1) {
-                State.doc.edits.deletedWordIds.push(wId);
-              }
-            });
-          }
-        });
 
         State.selectedIds = [];
         if (TranscriptUI && TranscriptUI.clearSelection) TranscriptUI.clearSelection();

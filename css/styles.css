@@ -680,21 +680,122 @@ button.danger:hover {
 }
 
 .tx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  padding: 48px 20px;
+  padding: 48px 24px;
   color: #888;
+  height: 100%;
+  min-height: 320px;
 }
 
 .tx-empty-icon {
-  font-size: 36px;
-  margin-bottom: 12px;
-  opacity: 0.5;
+  margin-bottom: 16px;
+  opacity: 0.85;
 }
 
-.tx-empty .muted,
-.muted {
-  color: #666;
+.tx-empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #e0e0e0;
+  margin-bottom: 8px;
+}
+
+.tx-empty-sub {
   font-size: 12px;
+  color: #888;
+  max-width: 320px;
+  line-height: 1.5;
+  margin-bottom: 24px;
+}
+
+.tx-empty-actions {
+  margin-bottom: 28px;
+}
+
+.pp-btn-primary-blue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 24px;
+  background: #1473e6;
+  border: 1px solid #1473e6;
+  border-radius: 4px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(20, 115, 230, 0.35);
+  transition: all 0.15s ease;
+}
+
+.pp-btn-primary-blue:hover {
+  background: #0d66d0;
+  border-color: #0d66d0;
+  box-shadow: 0 4px 12px rgba(20, 115, 230, 0.5);
+}
+
+.pp-btn-primary-blue:disabled {
+  background: #2a4b73;
+  border-color: #2a4b73;
+  color: #888;
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.tx-empty-deps-box {
+  background: #222222;
+  border: 1px solid #333333;
+  border-radius: 6px;
+  padding: 12px 16px;
+  max-width: 360px;
+  width: 100%;
+}
+
+.tx-empty-deps-label {
+  display: block;
+  font-size: 11px;
+  color: #666;
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.tx-empty-deps-btns {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.pp-btn-subtle {
+  padding: 6px 12px;
+  font-size: 11px;
+  border-radius: 4px;
+  background: #2b2b2b;
+  border: 1px solid #444;
+  color: #ccc;
+}
+
+.pp-btn-subtle:hover {
+  background: #383838;
+  color: #fff;
+}
+
+.pp-btn-subtle-blue {
+  padding: 6px 12px;
+  font-size: 11px;
+  border-radius: 4px;
+  background: #1b2a3a;
+  border: 1px solid #294a6b;
+  color: #4a9eff;
+}
+
+.pp-btn-subtle-blue:hover {
+  background: #233950;
+  color: #79b7ff;
 }
 
 .tx-highlight-search {

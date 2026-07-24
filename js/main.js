@@ -723,10 +723,27 @@ TranscriptUI.init(document.getElementById('transcript-view'), {
     }
     TranscriptCore.setTextOverride(State.doc, id, text);
     saveDocToProject().catch(function (e) { log('Save: ' + e.message); });
-    refreshTranscriptView();
-    log('Texto editado: ' + id + ' → ' + text);
   }
 });
+
+var txViewEl = document.getElementById('transcript-view');
+if (txViewEl) {
+  txViewEl.addEventListener('click', function (e) {
+    if (e.target.closest('#btn-empty-transcrever')) {
+      var btnMain = document.getElementById('btn-transcrever');
+      if (btnMain && !btnMain.disabled) {
+        btnMain.click();
+      } else {
+        log('Transcrever indisponível. Verifique se há uma sequência ativa.');
+      }
+    } else if (e.target.closest('#btn-empty-verificar')) {
+      var btnVerif = document.getElementById('btn-verificar');
+      if (btnVerif) btnVerif.click();
+    } else if (e.target.closest('#btn-empty-instalar')) {
+      installDependencies();
+    }
+  });
+}
 
 /**
  * Resolve seleção atual → lista de ranges {start,end,label}

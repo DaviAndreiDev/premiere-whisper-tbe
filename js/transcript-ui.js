@@ -80,9 +80,24 @@ var TranscriptUI = (function () {
     if (!paragraphs || !paragraphs.length) {
       root.innerHTML =
         '<div class="tx-empty">' +
-        '<div class="tx-empty-icon">◈</div>' +
-        '<p><strong>Transcrever clipe / sequência</strong></p>' +
-        '<p class="muted">Gere a transcrição para editar o vídeo pelo texto.</p>' +
+        '  <div class="tx-empty-icon">' +
+        '    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#6c5ce7" stroke-width="1.5"><path d="M12 3v18M3 12h18M7 8l10 8M7 16L17 8" stroke-linecap="round"/></svg>' +
+        '  </div>' +
+        '  <h2 class="tx-empty-title">Transcrever clipe / sequência</h2>' +
+        '  <p class="tx-empty-sub">Gere a transcrição do áudio com o OpenAI Whisper para editar o vídeo diretamente pelo texto.</p>' +
+        '  <div class="tx-empty-actions">' +
+        '    <button class="pp-btn-primary-blue" id="btn-empty-transcrever">' +
+        '      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="margin-right:6px;vertical-align:-2px;"><path d="M8 5v14l11-7z"/></svg>' +
+        '      Transcrever sequência' +
+        '    </button>' +
+        '  </div>' +
+        '  <div class="tx-empty-deps-box">' +
+        '    <span class="tx-empty-deps-label">Ambiente & Dependências:</span>' +
+        '    <div class="tx-empty-deps-btns">' +
+        '      <button class="pp-btn-subtle" id="btn-empty-verificar">🔍 Verificar dependências</button>' +
+        '      <button class="pp-btn-subtle-blue" id="btn-empty-instalar">⚡ Instalar dependências (Python/IA)</button>' +
+        '    </div>' +
+        '  </div>' +
         '</div>';
       return;
     }

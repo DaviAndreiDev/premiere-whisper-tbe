@@ -1068,7 +1068,7 @@ function executarLiftSelecaoAtualExt() {
         var tc0 = secondsToTimecode(startSec, fps);
         var tc1 = secondsToTimecode(endSec, fps);
 
-        // Razor cuts at start and end
+        // Razor cuts at startSec and endSec
         if (qeSeq) {
             try { qeRazorAllAtTimecode(qeSeq, tc0); } catch (eR1) {}
             try { qeRazorAllAtTimecode(qeSeq, tc1); } catch (eR2) {}
@@ -1077,41 +1077,107 @@ function executarLiftSelecaoAtualExt() {
         var movedCount = 0;
         var slop = 0.15;
 
-        function moveClipUp(tracks) {
-            if (!tracks || tracks.numTracks < 2) return;
-            var sourceTrack = tracks[0];
-            var targetTrack = tracks[1];
-            var i;
-            for (i = sourceTrack.clips.numItems - 1; i >= 0; i--) {
-                var clip = sourceTrack.clips[i];
+        function findDomClip(domTrack, cutStart, cutEnd) {
+            if (!domTrack || !domTrack.clips) return null;
+            for (var c = 0; c < domTrack.clips.numItems; c++) {
+                var clip = domTrack.clips[c];
                 if (!clip) continue;
-                var cStart = parseFloat(clip.start.seconds);
-                var cEnd = parseFloat(clip.end.seconds);
-                if (cStart >= startSec - slop && cEnd <= endSec + slop) {
-                    var pItem = clip.projectItem;
-                    var inP = clip.inPoint;
-                    var outP = clip.outPoint;
-                    var tStartSec = clip.start.seconds;
+                var s = parseFloat(clip.start.seconds);
+                var e = parseFloat(clip.end.seconds);
+                if (s >= cutStart - slop && e <= cutEnd + slop) {
+                    return clip;
+                }
+            }
+            return null;
+        }
 
-                    clip.remove(true, true);
-                    if (pItem) {
-                        targetTrack.overwriteClip(pItem, tStartSec);
-                        var newClips = targetTrack.clips;
-                        if (newClips && newClips.numItems > 0) {
-                            var newClip = newClips[newClips.numItems - 1];
-                            if (newClip) {
-                                try { if (inP) newClip.inPoint = inP; } catch (eInP) {}
-                                try { if (outP) newClip.outPoint = outP; } catch (eOutP) {}
+        // Lift Audio (A1 -> A2)
+        if (qeSeq && seq.audioTracks && seq.audioTracks.numTracks >= 2) {
+            try {
+                var qeAudioTrack = qeSeq.getAudioTrackAt(0);
+                var domAudioSource = seq.audioTracks[0];
+                var domAudioTarget = seq.audioTracks[1];
+
+                if (qeAudioTrack) {
+                    for (var ai = qeAudioTrack.numItems - 1; ai >= 0; ai--) {
+                        try {
+                            var qeItem = qeAudioTrack.getItemAt(ai);
+                            if (!qeItem) continue;
+                            if (qeItemInCutRange(qeItem, startSec, endSec, slop)) {
+                                var domClip = findDomClip(domAudioSource, startSec, endSec);
+                                var pItem = domClip ? domClip.projectItem : null;
+                                var inP = domClip ? domClip.inPoint : null;
+                                var outP = domClip ? domClip.outPoint : null;
+                                var tStart = domClip ? parseFloat(domClip.start.seconds) : startSec;
+
+                                qeItem.remove();
+                                movedCount++;
+
+                                if (pItem && domAudioTarget) {
+                                    domAudioTarget.overwriteClip(pItem, tStart);
+                                    var newClips = domAudioTarget.clips;
+                                    if (newClips && newClips.numItems > 0) {
+                                        var newClip = newClips[newClips.numItems - 1];
+                                        if (newClip) {
+                                            try { if (inP) newClip.inPoint = inP; } catch (e1) {}
+                                            try { if (outP) newClip.outPoint = outP; } catch (e2) {}
+                                        }
+                                    }
+                                }
                             }
+                        } catch (eItemA) {
+                            logExt('Lift audio item error: ' + (eItemA.message || eItemA));
                         }
                     }
-                    movedCount++;
                 }
+            } catch (eAudio) {
+                logExt('Lift audio track error: ' + (eAudio.message || eAudio));
             }
         }
 
-        if (seq.audioTracks) moveClipUp(seq.audioTracks);
-        if (seq.videoTracks) moveClipUp(seq.videoTracks);
+        // Lift Video (V1 -> V2)
+        if (qeSeq && seq.videoTracks && seq.videoTracks.numTracks >= 2) {
+            try {
+                var qeVideoTrack = qeSeq.getVideoTrackAt(0);
+                var domVideoSource = seq.videoTracks[0];
+                var domVideoTarget = seq.videoTracks[1];
+
+                if (qeVideoTrack) {
+                    for (var vi = qeVideoTrack.numItems - 1; vi >= 0; vi--) {
+                        try {
+                            var qeItemV = qeVideoTrack.getItemAt(vi);
+                            if (!qeItemV) continue;
+                            if (qeItemInCutRange(qeItemV, startSec, endSec, slop)) {
+                                var domClipV = findDomClip(domVideoSource, startSec, endSec);
+                                var pItemV = domClipV ? domClipV.projectItem : null;
+                                var inPV = domClipV ? domClipV.inPoint : null;
+                                var outPV = domClipV ? domClipV.outPoint : null;
+                                var tStartV = domClipV ? parseFloat(domClipV.start.seconds) : startSec;
+
+                                qeItemV.remove();
+                                movedCount++;
+
+                                if (pItemV && domVideoTarget) {
+                                    domVideoTarget.overwriteClip(pItemV, tStartV);
+                                    var newClipsV = domVideoTarget.clips;
+                                    if (newClipsV && newClipsV.numItems > 0) {
+                                        var newClipV = newClipsV[newClipsV.numItems - 1];
+                                        if (newClipV) {
+                                            try { if (inPV) newClipV.inPoint = inPV; } catch (e1V) {}
+                                            try { if (outPV) newClipV.outPoint = outPV; } catch (e2V) {}
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (eItemV) {
+                            logExt('Lift video item error: ' + (eItemV.message || eItemV));
+                        }
+                    }
+                }
+            } catch (eVideo) {
+                logExt('Lift video track error: ' + (eVideo.message || eVideo));
+            }
+        }
 
         logExt('executarLiftSelecaoAtualExt: movedCount=' + movedCount + ' In=' + startSec.toFixed(3) + ' Out=' + endSec.toFixed(3));
         return jsonOk({ success: true, action: 'lift_moved_to_track_2', moved: movedCount });

@@ -1790,8 +1790,22 @@ if (toggleHighlightConfEl) {
   });
 }
 
+// Register keyboard shortcuts (Ctrl+Z, Ctrl+Y, Delete) with CEP
+if (window.csInterface && typeof csInterface.registerKeyEventsInterest === 'function') {
+  try {
+    var keyEvents = [
+      { keyCode: 90, ctrlKey: true },                 // Ctrl+Z
+      { keyCode: 90, ctrlKey: true, shiftKey: true }, // Ctrl+Shift+Z
+      { keyCode: 89, ctrlKey: true },                 // Ctrl+Y
+      { keyCode: 46 },                                // Delete
+      { keyCode: 8 }                                  // Backspace
+    ];
+    csInterface.registerKeyEventsInterest(JSON.stringify(keyEvents));
+  } catch (eKey) {}
+}
+
 // Global Keyboard Shortcuts for Undo/Redo
-document.addEventListener('keydown', function (ev) {
+window.addEventListener('keydown', function (ev) {
   var target = ev.target;
   var isEditable = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
   if (isEditable && target.id !== 'transcript-view') {
@@ -1805,6 +1819,7 @@ document.addEventListener('keydown', function (ev) {
     var key = ev.key ? ev.key.toLowerCase() : '';
     if (key === 'z') {
       ev.preventDefault();
+      ev.stopPropagation();
       if (ev.shiftKey) {
         performRedo();
       } else {
@@ -1812,10 +1827,11 @@ document.addEventListener('keydown', function (ev) {
       }
     } else if (key === 'y') {
       ev.preventDefault();
+      ev.stopPropagation();
       performRedo();
     }
   }
-});
+}, true);
 
 // Event Listeners for Milestone 2 (Filler Detection & Linked Track Selection)
 var btnFindFillers = document.getElementById('btn-find-fillers') || document.getElementById('btn-detect-fillers');

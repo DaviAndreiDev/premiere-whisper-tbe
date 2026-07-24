@@ -64,8 +64,9 @@ Write-Host "Destino: $destino"
 # Limpa instalacoes anteriores
 foreach ($p in @($cepUserPath, $cepSystemPath, $cepSysX86Path, $legacyPath)) {
     if (Test-Path $p) {
-        Write-Host "  removendo antigo: $p"
-        Remove-Item -Recurse -Force $p
+        try {
+            Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue
+        } catch {}
     }
 }
 
@@ -73,25 +74,21 @@ New-Item -ItemType Directory -Path $destino -Force | Out-Null
 
 $origem = $PSScriptRoot
 $copiados = 0
-$skip = @('install.ps1', 'README.md', '.git')
-$skipDirs = @('client', 'host')
+$itensObrigatorios = @('CSXS', 'assets', 'css', 'js', 'jsx', 'index.html', '.debug')
 
-Get-ChildItem -Path $origem -Recurse -File | ForEach-Object {
-    if ($skip -contains $_.Name) { return }
-
-    $relativo = $_.FullName.Substring($origem.Length + 1)
-    # ignora pastas legadas client/ e host/
-    $top = ($relativo -split '[\\/]')[0]
-    if ($skipDirs -contains $top) { return }
-
-    $dest = Join-Path $destino $relativo
-    $dirDest = Split-Path $dest -Parent
-    if (-not (Test-Path $dirDest)) {
-        New-Item -ItemType Directory -Path $dirDest -Force | Out-Null
+foreach ($item in $itensObrigatorios) {
+    $caminhoOrigem = Join-Path $origem $item
+    if (Test-Path $caminhoOrigem) {
+        $caminhoDestino = Join-Path $destino $item
+        if ((Get-Item $caminhoOrigem).PSIsContainer) {
+            Copy-Item -Path $caminhoOrigem -Destination $caminhoDestino -Recurse -Force
+            Write-Host "  [Pasta] $item"
+        } else {
+            Copy-Item -Path $caminhoOrigem -Destination $caminhoDestino -Force
+            Write-Host "  [Arquivo] $item"
+        }
+        $copiados++
     }
-    Copy-Item $_.FullName $dest -Force
-    Write-Host "  $relativo"
-    $copiados++
 }
 
 Write-Host ""
